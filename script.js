@@ -1,0 +1,2906 @@
+/* ============================================================================
+   G0865: COBALT PERISCOPE
+   Complete HTML5 Canvas 2D Puzzle-Stealth Game (No External Game Engine)
+   ============================================================================ */
+
+"use strict";
+
+// ----------------------------------------------------------------------------
+// CONSTANTS & DIRECTION HELPERS
+// ----------------------------------------------------------------------------
+const STORAGE_KEY = "cobalt_periscope_g0865_save_v1";
+
+const DIR_VECTORS = [
+  { dx: 0, dy: -1, name: "UP", arrow: "↑" },    // 0: North
+  { dx: 1, dy: 0, name: "RIGHT", arrow: "→" },  // 1: East
+  { dx: 0, dy: 1, name: "DOWN", arrow: "↓" },   // 2: South
+  { dx: -1, dy: 0, name: "LEFT", arrow: "←" }   // 3: West
+];
+
+const TILE_WALL = "#";
+const TILE_CRYSTAL = "C";
+const TILE_FLOOR = ".";
+const TILE_HAZARD = "H";
+const TILE_MATCH = "M";
+const TILE_MIRROR_FWD = "/";
+const TILE_MIRROR_BACK = "\\";
+const TILE_START = "S";
+const TILE_EXIT = "E";
+const TILE_RECEPTOR = "R";
+const TILE_PERISCOPE = "P";
+
+// ----------------------------------------------------------------------------
+// THREE DISTINCT PLAYABLE LEVELS
+// ----------------------------------------------------------------------------
+const LEVELS = [
+  {
+    id: 1,
+    code: "LVL 1",
+    name: "BEGINNER MINE",
+    difficulty: "EASY",
+    diffClass: "diff-easy",
+    description:
+      "Single-screen introductory sector. Rotate two cobalt periscope nodes to stabilize volatile corridors, earn exact-match step refunds, and slip past slow sentries.",
+    moveBudget: 24,
+    requiresReceptor: false,
+    tremorConfig: {
+      enabled: false,
+      interval: 0,
+      warningDuration: 0,
+      shiftCount: 0
+    },
+    disruptionConfig: {
+      enabled: false,
+      interval: 0,
+      duration: 0
+    },
+    tutorialText:
+      "1) Click P1 & P2 prisms to aim the blue laser across red Hazard Corridors. 2) Step on beam-lit ◇ pads for +1 Move Refunds. 3) Move with Arrow Keys / WASD, dodge slow sentries, reach EXIT.",
+    map: [
+      "############",
+      "#...###C#.C#",
+      "#P.MHHMP#..#",
+      "#...##.M#..#",
+      "#S..#C#H#..#",
+      "#...###H#.E#",
+      "#...#C#M...#",
+      "#C..###...C#",
+      "############"
+    ],
+    periscopes: [
+      { id: "P1", x: 1, y: 2, dir: 0, emitter: true },
+      { id: "P2", x: 7, y: 2, dir: 1, emitter: false }
+    ],
+    sentries: [
+      { id: "S1", waypoints: [[2, 6], [2, 3]], speed: 1.25 },
+      { id: "S2", waypoints: [[9, 3], [9, 7]], speed: 1.25 }
+    ]
+  },
+  {
+    id: 2,
+    code: "LVL 2",
+    name: "MAGNETIC MINE",
+    difficulty: "MEDIUM",
+    diffClass: "diff-medium",
+    description:
+      "Expanded magnetic gallery with three connected periscopes, a 45-degree crystal reflector, four sentries, tighter move budget, and periodic magnetic ore tremors.",
+    moveBudget: 18,
+    requiresReceptor: true,
+    tremorConfig: {
+      enabled: true,
+      interval: 14.0,
+      warningDuration: 3.0,
+      shiftCount: 1
+    },
+    disruptionConfig: {
+      enabled: false,
+      interval: 0,
+      duration: 0
+    },
+    tutorialText:
+      "Magnetic Ore Tremors shift prism alignment every 14s! Re-align P1→P2→P3 to keep bridges blue, reach the Exit chamber, then aim P3 UP to energize Receptor [R] and unlock EXIT.",
+    map: [
+      "################",
+      "#PMMHHMM\\#....C#",
+      "#....#..M#..#..#",
+      "#....#C.M#.#R#.#",
+      "#S...##.H.##H#.#",
+      "#.#..#..PMHMP#.#",
+      "#.#C.#C####.M..#",
+      "#....#....##H..#",
+      "#....#....##H..#",
+      "#C..C#....##M.E#",
+      "################"
+    ],
+    periscopes: [
+      { id: "P1", x: 1, y: 1, dir: 2, emitter: true },
+      { id: "P2", x: 8, y: 5, dir: 3, emitter: false },
+      { id: "P3", x: 12, y: 5, dir: 1, emitter: false }
+    ],
+    sentries: [
+      { id: "S1", waypoints: [[2, 2], [4, 2]], speed: 1.95 },
+      { id: "S2", waypoints: [[4, 3], [1, 3]], speed: 1.95 },
+      { id: "S3", waypoints: [[7, 2], [7, 4]], speed: 1.95 },
+      { id: "S4", waypoints: [[13, 6], [13, 9]], speed: 2.05 }
+    ]
+  },
+  {
+    id: 3,
+    code: "LVL 3",
+    name: "COBALT CORE",
+    difficulty: "HARD",
+    diffClass: "diff-hard",
+    description:
+      "Deep Cobalt Core nexus. Four interconnected periscopes, multiple crystal reflections, narrow bridges, fast sentries, strict move budget, frequent tremors, and core laser disruptions.",
+    moveBudget: 15,
+    requiresReceptor: true,
+    tremorConfig: {
+      enabled: true,
+      interval: 10.0,
+      warningDuration: 2.5,
+      shiftCount: 2
+    },
+    disruptionConfig: {
+      enabled: true,
+      interval: 12.0,
+      duration: 2.4
+    },
+    tutorialText:
+      "Link all 4 nodes (P1→P2→P3→P4→R) across 4 crystal reflectors. Watch for Magnetic Tremors (every 10s) and Core Laser Disruptions (every 12s). Claim every ◇ Exact-Match refund!",
+    map: [
+      "##################",
+      "#PMMMHM\\####R...C#",
+      "#.S..#.M##..M.E#.#",
+      "#....#.H##.#H###.#",
+      "#.#..#.M..#.M##..#",
+      "#.#..#.H.#..\\HMP.#",
+      "#....##PMHM\\###..#",
+      "#C....#####M#C...#",
+      "#..#....#..H#....#",
+      "#..#.#..#..M#.#..#",
+      "#.......#..P.../C#",
+      "##################"
+    ],
+    periscopes: [
+      { id: "P1", x: 1, y: 1, dir: 3, emitter: true },
+      { id: "P2", x: 7, y: 6, dir: 0, emitter: false },
+      { id: "P3", x: 11, y: 10, dir: 3, emitter: false },
+      { id: "P4", x: 15, y: 5, dir: 2, emitter: false }
+    ],
+    sentries: [
+      { id: "S1", waypoints: [[3, 5], [3, 2]], speed: 2.55 },
+      { id: "S2", waypoints: [[6, 4], [6, 2]], speed: 2.55 },
+      { id: "S3", waypoints: [[9, 4], [8, 4], [8, 5]], speed: 2.45 },
+      { id: "S4", waypoints: [[15, 1], [13, 1], [13, 2]], speed: 2.45 },
+      { id: "S5", waypoints: [[15, 6], [15, 9]], speed: 2.7 }
+    ]
+  }
+];
+
+// ----------------------------------------------------------------------------
+// GLOBAL GAME STATE & SETTINGS
+// ----------------------------------------------------------------------------
+const state = {
+  screen: "title", // title | levels | instructions | game
+  paused: false,
+  ended: false,
+  currentLevelIndex: 0,
+  level: null,
+
+  // Grid & entities
+  cols: 0,
+  rows: 0,
+  grid: [],
+  conduitPaths: [],
+  startPos: { x: 1, y: 1 },
+  exitPos: { x: 1, y: 1 },
+  receptorPos: null,
+  receptorPowered: false,
+
+  player: {
+    x: 1,
+    y: 1,
+    renderX: 1,
+    renderY: 1,
+    facing: 1,
+    stepGlow: 0
+  },
+
+  periscopes: [],
+  beamSegments: [],
+  beamReflections: [],
+  illuminatedTiles: new Set(),
+  consumedMatchTiles: new Set(),
+
+  sentries: [],
+
+  // Budget & scoring
+  maxMoves: 0,
+  remainingMoves: 0,
+  movesTaken: 0,
+  refundsEarned: 0,
+  prismRotations: 0,
+  elapsedTime: 0,
+
+  // Hazards & environment timers
+  hazardGraceTimer: 0,
+  hazardGraceActive: false,
+
+  tremorTimer: 0,
+  tremorWarning: false,
+  tremorFlashTimer: 0,
+  tremorCount: 0,
+  tremorWaves: [],
+  lastShiftedIds: [],
+  shakeIntensity: 0,
+
+  disruptionTimer: 0,
+  laserDisrupted: false,
+  disruptionRemaining: 0,
+
+  // Visual FX
+  time: 0,
+  tileSize: 48,
+  boardOriginX: 0,
+  boardOriginY: 0,
+  hoverNodeId: null,
+  ambientParticles: [],
+  menuParticles: [],
+  fxParticles: [],
+  floatingTexts: [],
+  toastTimer: 0,
+  transitionTimeout: null,
+
+  // Progress & preferences
+  progress: {
+    unlockedLevel: 1,
+    completed: {},
+    soundOn: true,
+    shakeOn: true,
+    touchMode: "auto" // auto | on | off
+  }
+};
+
+// ----------------------------------------------------------------------------
+// WEB AUDIO SYNTHESIZER (NO EXTERNAL ASSETS)
+// ----------------------------------------------------------------------------
+const AudioEngine = {
+  ctx: null,
+
+  ensureContext() {
+    if (!state.progress.soundOn) return null;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+      }
+    }
+    if (this.ctx && this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => { });
+    }
+    return this.ctx;
+  },
+
+  playTone(freq, endFreq, duration, type = "sine", volume = 0.12, delay = 0) {
+    if (!state.progress.soundOn) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== freq) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+    }
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  },
+
+  click() {
+    this.playTone(540, 680, 0.06, "triangle", 0.08);
+  },
+
+  rotatePrism() {
+    this.playTone(320, 640, 0.09, "sawtooth", 0.06);
+    this.playTone(880, 1120, 0.08, "sine", 0.07, 0.03);
+  },
+
+  linkBeam() {
+    this.playTone(523.25, 783.99, 0.14, "sine", 0.09);
+  },
+
+  step() {
+    this.playTone(190, 110, 0.055, "triangle", 0.07);
+  },
+
+  exactMatchRefund() {
+    this.playTone(587.33, 587.33, 0.09, "sine", 0.1);
+    this.playTone(880, 1174.66, 0.16, "sine", 0.12, 0.055);
+  },
+
+  wallBump() {
+    this.playTone(115, 65, 0.08, "square", 0.06);
+  },
+
+  tremorWarn() {
+    this.playTone(95, 72, 0.25, "sawtooth", 0.08);
+  },
+
+  tremorStrike() {
+    this.playTone(140, 48, 0.35, "sawtooth", 0.14);
+    this.playTone(420, 180, 0.22, "square", 0.06, 0.04);
+  },
+
+  disruption() {
+    this.playTone(260, 140, 0.18, "sawtooth", 0.07);
+  },
+
+  win() {
+    this.playTone(523.25, 523.25, 0.12, "triangle", 0.12, 0);
+    this.playTone(659.25, 659.25, 0.12, "triangle", 0.12, 0.1);
+    this.playTone(783.99, 783.99, 0.15, "triangle", 0.13, 0.2);
+    this.playTone(1046.5, 1046.5, 0.32, "sine", 0.15, 0.32);
+  },
+
+  lose() {
+    this.playTone(300, 180, 0.18, "sawtooth", 0.12, 0);
+    this.playTone(180, 75, 0.36, "sawtooth", 0.13, 0.16);
+  }
+};
+
+// ----------------------------------------------------------------------------
+// DOM REFERENCES
+// ----------------------------------------------------------------------------
+const dom = {};
+
+function cacheDom() {
+  dom.screens = {
+    title: document.getElementById("screen-title"),
+    levels: document.getElementById("screen-levels"),
+    instructions: document.getElementById("screen-instructions"),
+    game: document.getElementById("screen-game")
+  };
+
+  dom.menuBgCanvas = document.getElementById("menuBgCanvas");
+  dom.menuBgCtx = dom.menuBgCanvas ? dom.menuBgCanvas.getContext("2d") : null;
+
+  dom.levelTransition = document.getElementById("level-transition");
+  dom.transitionTitle = document.getElementById("transition-title");
+  dom.transitionSub = document.getElementById("transition-sub");
+  dom.transitionBarFill = document.getElementById("transition-bar-fill");
+
+  dom.btnStartGame = document.getElementById("btn-start-game");
+  dom.btnLevelSelect = document.getElementById("btn-level-select");
+  dom.btnInstructions = document.getElementById("btn-instructions");
+  dom.btnSettings = document.getElementById("btn-settings");
+  dom.btnTitleSound = document.getElementById("btn-title-sound");
+  dom.titleProgressNote = document.getElementById("title-progress-note");
+
+  dom.btnLevelsBack = document.getElementById("btn-levels-back");
+  dom.levelCardsGrid = document.getElementById("level-cards-grid");
+
+  dom.btnInstructionsBack = document.getElementById("btn-instructions-back");
+
+  // HUD
+  dom.hudLevelName = document.getElementById("hud-level-name");
+  dom.hudSectorBar = document.getElementById("hud-sector-bar");
+  dom.hudPlayerPos = document.getElementById("hud-player-pos");
+  dom.hudMoves = document.getElementById("hud-moves");
+  dom.hudMovesBar = document.getElementById("hud-moves-bar");
+  dom.hudNodes = document.getElementById("hud-nodes");
+  dom.hudNodesBar = document.getElementById("hud-nodes-bar");
+  dom.hudPrismDirs = document.getElementById("hud-prism-dirs");
+  dom.hudTremor = document.getElementById("hud-tremor");
+  dom.hudTremorBar = document.getElementById("hud-tremor-bar");
+  dom.btnHudPause = document.getElementById("btn-hud-pause");
+  dom.btnHudRestart = document.getElementById("btn-hud-restart");
+  dom.btnHudSound = document.getElementById("btn-hud-sound");
+
+  // Tutorial & Canvas
+  dom.tutorialBanner = document.getElementById("tutorial-banner");
+  dom.tutorialText = document.getElementById("tutorial-text");
+  dom.btnTutorialDismiss = document.getElementById("btn-tutorial-dismiss");
+  dom.canvasStage = document.getElementById("canvas-stage");
+  dom.canvas = document.getElementById("gameCanvas");
+  dom.ctx = dom.canvas.getContext("2d");
+  dom.canvasToast = document.getElementById("canvas-toast");
+
+  // Touch controls
+  dom.touchControls = document.getElementById("touch-controls");
+  dom.dpadUp = document.getElementById("dpad-up");
+  dom.dpadDown = document.getElementById("dpad-down");
+  dom.dpadLeft = document.getElementById("dpad-left");
+  dom.dpadRight = document.getElementById("dpad-right");
+  dom.prismTouchButtons = document.getElementById("prism-touch-buttons");
+
+  // Modals
+  dom.modalSettings = document.getElementById("modal-settings");
+  dom.btnSettingSound = document.getElementById("btn-setting-sound");
+  dom.btnSettingShake = document.getElementById("btn-setting-shake");
+  dom.btnSettingControls = document.getElementById("btn-setting-controls");
+  dom.btnSettingReset = document.getElementById("btn-setting-reset");
+  dom.btnSettingsClose = document.getElementById("btn-settings-close");
+
+  dom.modalPause = document.getElementById("modal-pause");
+  dom.btnPauseResume = document.getElementById("btn-pause-resume");
+  dom.btnPauseRestart = document.getElementById("btn-pause-restart");
+  dom.btnPauseInstructions = document.getElementById("btn-pause-instructions");
+  dom.btnPauseMenu = document.getElementById("btn-pause-menu");
+
+  dom.modalComplete = document.getElementById("modal-complete");
+  dom.completeSubtitle = document.getElementById("complete-subtitle");
+  dom.completeStats = document.getElementById("complete-stats");
+  dom.btnCompleteNext = document.getElementById("btn-complete-next");
+  dom.btnCompleteRestart = document.getElementById("btn-complete-restart");
+  dom.btnCompleteMenu = document.getElementById("btn-complete-menu");
+
+  dom.modalGameOver = document.getElementById("modal-gameover");
+  dom.gameoverReason = document.getElementById("gameover-reason");
+  dom.gameoverStats = document.getElementById("gameover-stats");
+  dom.btnGameOverRestart = document.getElementById("btn-gameover-restart");
+  dom.btnGameOverMenu = document.getElementById("btn-gameover-menu");
+
+  dom.modalVictory = document.getElementById("modal-victory");
+  dom.victoryStats = document.getElementById("victory-stats");
+  dom.btnVictoryReplay = document.getElementById("btn-victory-replay");
+  dom.btnVictoryLevels = document.getElementById("btn-victory-levels");
+  dom.btnVictoryMenu = document.getElementById("btn-victory-menu");
+}
+
+// ----------------------------------------------------------------------------
+// PROGRESS & SETTINGS PERSISTENCE
+// ----------------------------------------------------------------------------
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      state.progress = {
+        unlockedLevel: Math.max(1, Math.min(3, Number(parsed.unlockedLevel) || 1)),
+        completed: parsed.completed && typeof parsed.completed === "object" ? parsed.completed : {},
+        soundOn: parsed.soundOn !== undefined ? Boolean(parsed.soundOn) : true,
+        shakeOn: parsed.shakeOn !== undefined ? Boolean(parsed.shakeOn) : true,
+        touchMode: ["auto", "on", "off"].includes(parsed.touchMode) ? parsed.touchMode : "auto"
+      };
+    } else {
+      state.progress = {
+        unlockedLevel: 1,
+        completed: {},
+        soundOn: true,
+        shakeOn: true,
+        touchMode: "auto"
+      };
+    }
+  } catch (err) {
+    // Graceful fallback when localStorage is unavailable
+  }
+}
+
+function saveProgress() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.progress));
+  } catch (err) {
+    // Ignore storage errors
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 1. GAME INITIALIZATION
+// ----------------------------------------------------------------------------
+let lastFrameTime = 0;
+let instructionsReturnScreen = "title";
+
+function initGame() {
+  cacheDom();
+  loadProgress();
+  initMenuBackdropParticles();
+  bindUIEvents();
+  syncSoundUI();
+  syncSettingsUI();
+  syncTouchControlsVisibility();
+  renderLevelSelectCards();
+  updateTitleProgressNote();
+  resizeMenuCanvas();
+
+  window.addEventListener("resize", () => {
+    resizeMenuCanvas();
+    resizeCanvas();
+  });
+  if (typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver(() => resizeCanvas());
+    observer.observe(dom.canvasStage);
+  }
+
+  lastFrameTime = performance.now();
+  requestAnimationFrame(gameLoop);
+}
+
+function initMenuBackdropParticles() {
+  state.menuParticles = [];
+  for (let i = 0; i < 55; i++) {
+    state.menuParticles.push({
+      x: Math.random(),
+      y: Math.random(),
+      vx: (Math.random() - 0.5) * 0.018,
+      vy: -0.01 - Math.random() * 0.022,
+      size: 1.2 + Math.random() * 2.4,
+      alpha: 0.2 + Math.random() * 0.55,
+      hue: Math.random() < 0.7 ? "0, 208, 255" : "148, 163, 184"
+    });
+  }
+}
+
+function resizeMenuCanvas() {
+  if (!dom.menuBgCanvas) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  dom.menuBgCanvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+  dom.menuBgCanvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+}
+
+function bindUIEvents() {
+  // Title Screen
+  dom.btnStartGame.addEventListener("click", () => {
+    AudioEngine.click();
+    const targetIdx = Math.min(state.progress.unlockedLevel - 1, LEVELS.length - 1);
+    startLevelFromMenu(targetIdx);
+  });
+
+  dom.btnLevelSelect.addEventListener("click", () => {
+    AudioEngine.click();
+    renderLevelSelectCards();
+    showScreen("levels");
+  });
+
+  dom.btnInstructions.addEventListener("click", () => {
+    AudioEngine.click();
+    instructionsReturnScreen = "title";
+    showScreen("instructions");
+  });
+
+  dom.btnSettings.addEventListener("click", () => {
+    AudioEngine.click();
+    syncSettingsUI();
+    dom.modalSettings.classList.remove("hidden");
+  });
+
+  dom.btnTitleSound.addEventListener("click", toggleSound);
+
+  // Level Select
+  dom.btnLevelsBack.addEventListener("click", () => {
+    AudioEngine.click();
+    showScreen("title");
+  });
+
+  // Instructions
+  dom.btnInstructionsBack.addEventListener("click", () => {
+    AudioEngine.click();
+    showScreen(instructionsReturnScreen);
+    if (instructionsReturnScreen === "game" && state.paused) {
+      dom.modalPause.classList.remove("hidden");
+    }
+  });
+
+  // Settings Modal
+  dom.btnSettingSound.addEventListener("click", () => {
+    toggleSound();
+    syncSettingsUI();
+  });
+
+  dom.btnSettingShake.addEventListener("click", () => {
+    state.progress.shakeOn = !state.progress.shakeOn;
+    AudioEngine.click();
+    saveProgress();
+    syncSettingsUI();
+  });
+
+  dom.btnSettingControls.addEventListener("click", () => {
+    const order = ["auto", "on", "off"];
+    const next = order[(order.indexOf(state.progress.touchMode) + 1) % order.length];
+    state.progress.touchMode = next;
+    AudioEngine.click();
+    saveProgress();
+    syncSettingsUI();
+    syncTouchControlsVisibility();
+    resizeCanvas();
+  });
+
+  dom.btnSettingReset.addEventListener("click", () => {
+    state.progress.unlockedLevel = 1;
+    state.progress.completed = {};
+    saveProgress();
+    AudioEngine.click();
+    renderLevelSelectCards();
+    updateTitleProgressNote();
+    showToast("Saved progress reset. Level 1 unlocked.", "warn");
+  });
+
+  dom.btnSettingsClose.addEventListener("click", () => {
+    AudioEngine.click();
+    dom.modalSettings.classList.add("hidden");
+  });
+
+  // HUD Controls
+  dom.btnHudPause.addEventListener("click", () => {
+    AudioEngine.click();
+    togglePause();
+  });
+
+  dom.btnHudRestart.addEventListener("click", () => {
+    AudioEngine.click();
+    restartLevel();
+  });
+
+  dom.btnHudSound.addEventListener("click", toggleSound);
+
+  dom.btnTutorialDismiss.addEventListener("click", () => {
+    AudioEngine.click();
+    dom.tutorialBanner.classList.add("hidden");
+    resizeCanvas();
+  });
+
+  // Pause Modal
+  dom.btnPauseResume.addEventListener("click", () => {
+    AudioEngine.click();
+    togglePause(false);
+  });
+
+  dom.btnPauseRestart.addEventListener("click", () => {
+    AudioEngine.click();
+    dom.modalPause.classList.add("hidden");
+    restartLevel();
+  });
+
+  dom.btnPauseInstructions.addEventListener("click", () => {
+    AudioEngine.click();
+    dom.modalPause.classList.add("hidden");
+    instructionsReturnScreen = "game";
+    showScreen("instructions");
+  });
+
+  dom.btnPauseMenu.addEventListener("click", () => {
+    AudioEngine.click();
+    returnToMainMenu();
+  });
+
+  // Complete Modal
+  dom.btnCompleteNext.addEventListener("click", () => {
+    AudioEngine.click();
+    dom.modalComplete.classList.add("hidden");
+    const nextIdx = state.currentLevelIndex + 1;
+    if (nextIdx < LEVELS.length) {
+      loadLevel(nextIdx);
+      playLevelTransition(LEVELS[nextIdx]);
+    } else {
+      openVictoryModal();
+    }
+  });
+
+  dom.btnCompleteRestart.addEventListener("click", () => {
+    AudioEngine.click();
+    dom.modalComplete.classList.add("hidden");
+    restartLevel();
+  });
+
+  dom.btnCompleteMenu.addEventListener("click", () => {
+    AudioEngine.click();
+    returnToMainMenu();
+  });
+
+  // Game Over Modal
+  dom.btnGameOverRestart.addEventListener("click", () => {
+    AudioEngine.click();
+    dom.modalGameOver.classList.add("hidden");
+    restartLevel();
+  });
+
+  dom.btnGameOverMenu.addEventListener("click", () => {
+    AudioEngine.click();
+    returnToMainMenu();
+  });
+
+  // Victory Modal
+  dom.btnVictoryReplay.addEventListener("click", () => {
+    AudioEngine.click();
+    dom.modalVictory.classList.add("hidden");
+    loadLevel(0);
+    playLevelTransition(LEVELS[0]);
+  });
+
+  dom.btnVictoryLevels.addEventListener("click", () => {
+    AudioEngine.click();
+    dom.modalVictory.classList.add("hidden");
+    renderLevelSelectCards();
+    showScreen("levels");
+  });
+
+  dom.btnVictoryMenu.addEventListener("click", () => {
+    AudioEngine.click();
+    returnToMainMenu();
+  });
+
+  // Keyboard Controls
+  window.addEventListener("keydown", handleKeyDown);
+
+  // Canvas Click / Touch / Hover for Prism Rotation
+  dom.canvas.addEventListener("pointerdown", handleCanvasPointerDown);
+  dom.canvas.addEventListener("pointermove", handleCanvasPointerMove);
+  dom.canvas.addEventListener("pointerleave", () => {
+    state.hoverNodeId = null;
+  });
+  dom.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  // Mobile D-Pad (supports both snappy pointerdown and accessible/synthetic click without double-stepping)
+  const bindDpad = (btn, dx, dy) => {
+    let lastPointerMove = 0;
+    btn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      lastPointerMove = performance.now();
+      movePlayer(dx, dy);
+    });
+    btn.addEventListener("click", (e) => {
+      if (performance.now() - lastPointerMove > 350) {
+        e.preventDefault();
+        movePlayer(dx, dy);
+      }
+    });
+  };
+  bindDpad(dom.dpadUp, 0, -1);
+  bindDpad(dom.dpadDown, 0, 1);
+  bindDpad(dom.dpadLeft, -1, 0);
+  bindDpad(dom.dpadRight, 1, 0);
+}
+
+function handleKeyDown(e) {
+  if (state.screen !== "game") return;
+
+  if (e.key === "Escape" || e.key.toLowerCase() === "p") {
+    if (!state.ended) {
+      e.preventDefault();
+      togglePause();
+    }
+    return;
+  }
+
+  if (e.key.toLowerCase() === "r") {
+    if (!dom.modalPause.classList.contains("hidden") || !state.paused) {
+      e.preventDefault();
+      hideAllGameplayModals();
+      restartLevel();
+    }
+    return;
+  }
+
+  if (state.paused || state.ended) return;
+
+  const key = e.key.toLowerCase();
+  if (key === "arrowup" || key === "w") {
+    e.preventDefault();
+    movePlayer(0, -1);
+  } else if (key === "arrowdown" || key === "s") {
+    e.preventDefault();
+    movePlayer(0, 1);
+  } else if (key === "arrowleft" || key === "a") {
+    e.preventDefault();
+    movePlayer(-1, 0);
+  } else if (key === "arrowright" || key === "d") {
+    e.preventDefault();
+    movePlayer(1, 0);
+  } else if (["1", "2", "3", "4"].includes(key)) {
+    const idx = Number(key) - 1;
+    if (state.periscopes[idx]) {
+      e.preventDefault();
+      rotatePrism(state.periscopes[idx].id, 1);
+    }
+  }
+}
+
+function handleCanvasPointerDown(e) {
+  if (state.screen !== "game" || state.paused || state.ended) return;
+
+  const tile = pointerEventToTile(e);
+  if (!tile) return;
+
+  const node = state.periscopes.find((p) => p.x === tile.x && p.y === tile.y);
+  if (node) {
+    e.preventDefault();
+    const delta = e.button === 2 ? -1 : 1;
+    rotatePrism(node.id, delta);
+  }
+}
+
+function handleCanvasPointerMove(e) {
+  if (state.screen !== "game") return;
+  const tile = pointerEventToTile(e);
+  if (!tile) {
+    state.hoverNodeId = null;
+    dom.canvas.style.cursor = "default";
+    return;
+  }
+  const node = state.periscopes.find((p) => p.x === tile.x && p.y === tile.y);
+  state.hoverNodeId = node ? node.id : null;
+  dom.canvas.style.cursor = node ? "pointer" : "default";
+}
+
+function pointerEventToTile(e) {
+  const rect = dom.canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+
+  const scaleX = dom.canvas.width / rect.width;
+  const scaleY = dom.canvas.height / rect.height;
+  const px = (e.clientX - rect.left) * scaleX;
+  const py = (e.clientY - rect.top) * scaleY;
+
+  const gx = Math.floor((px - state.boardOriginX) / state.tileSize);
+  const gy = Math.floor((py - state.boardOriginY) / state.tileSize);
+
+  if (gx < 0 || gx >= state.cols || gy < 0 || gy >= state.rows) return null;
+  return { x: gx, y: gy };
+}
+
+// ----------------------------------------------------------------------------
+// UI, LEVEL TRANSITION & NAVIGATION HELPERS
+// ----------------------------------------------------------------------------
+function showScreen(name) {
+  state.screen = name;
+  Object.entries(dom.screens).forEach(([key, el]) => {
+    el.classList.toggle("active", key === name);
+  });
+  if (dom.menuBgCanvas) {
+    dom.menuBgCanvas.style.display = name === "game" ? "none" : "block";
+  }
+  if (name === "game") {
+    resizeCanvas();
+  }
+}
+
+function playLevelTransition(levelDef) {
+  if (!dom.levelTransition || !levelDef) return;
+  if (state.transitionTimeout) {
+    clearTimeout(state.transitionTimeout);
+    state.transitionTimeout = null;
+  }
+
+  dom.transitionTitle.textContent = `LEVEL ${levelDef.id}: ${levelDef.name}`;
+  dom.transitionSub.textContent =
+    levelDef.id === 1
+      ? "INITIALIZING PRIMARY TWO-NODE PERISCOPE ARRAY..."
+      : levelDef.id === 2
+        ? "COMPENSATING FOR MAGNETIC ORE INTERFERENCE..."
+        : "ENTERING COBALT CORE // MULTI-REFLECTION MATRIX ACTIVE...";
+
+  dom.transitionBarFill.style.width = "0%";
+  dom.levelTransition.classList.remove("hidden");
+  void dom.levelTransition.offsetWidth;
+  dom.levelTransition.classList.add("active");
+
+  requestAnimationFrame(() => {
+    dom.transitionBarFill.style.width = "100%";
+  });
+
+  state.transitionTimeout = setTimeout(() => {
+    dom.levelTransition.classList.remove("active");
+    setTimeout(() => {
+      dom.levelTransition.classList.add("hidden");
+    }, 260);
+  }, 520);
+}
+
+function hideAllGameplayModals() {
+  dom.modalPause.classList.add("hidden");
+  dom.modalComplete.classList.add("hidden");
+  dom.modalGameOver.classList.add("hidden");
+  dom.modalVictory.classList.add("hidden");
+}
+
+function startLevelFromMenu(index) {
+  hideAllGameplayModals();
+  showScreen("game");
+  loadLevel(index);
+  playLevelTransition(LEVELS[index]);
+}
+
+function returnToMainMenu() {
+  state.paused = false;
+  state.ended = false;
+  hideAllGameplayModals();
+  renderLevelSelectCards();
+  updateTitleProgressNote();
+  showScreen("title");
+}
+
+function togglePause(forceState) {
+  if (state.ended) return;
+  state.paused = typeof forceState === "boolean" ? forceState : !state.paused;
+  dom.modalPause.classList.toggle("hidden", !state.paused);
+}
+
+function toggleSound() {
+  state.progress.soundOn = !state.progress.soundOn;
+  saveProgress();
+  syncSoundUI();
+  if (state.progress.soundOn) {
+    AudioEngine.click();
+  }
+}
+
+function syncSoundUI() {
+  const on = state.progress.soundOn;
+  dom.btnTitleSound.textContent = on ? "SOUND: ON" : "SOUND: OFF";
+  dom.btnTitleSound.setAttribute("aria-pressed", String(on));
+  dom.btnHudSound.textContent = on ? "SFX: ON" : "SFX: OFF";
+}
+
+function syncSettingsUI() {
+  dom.btnSettingSound.textContent = state.progress.soundOn ? "ON" : "OFF";
+  dom.btnSettingShake.textContent = state.progress.shakeOn ? "ON" : "OFF";
+  dom.btnSettingControls.textContent = state.progress.touchMode.toUpperCase();
+}
+
+function syncTouchControlsVisibility() {
+  dom.touchControls.classList.remove("auto-visible", "force-visible");
+  if (state.progress.touchMode === "on") {
+    dom.touchControls.classList.add("force-visible");
+  } else if (state.progress.touchMode === "auto") {
+    dom.touchControls.classList.add("auto-visible");
+  }
+}
+
+function updateTitleProgressNote() {
+  const doneCount = Object.keys(state.progress.completed).length;
+  dom.titleProgressNote.textContent =
+    `Progress saved locally • ${doneCount}/3 Sectors Completed • Highest Unlocked: Level ${state.progress.unlockedLevel}`;
+}
+
+function renderLevelSelectCards() {
+  dom.levelCardsGrid.innerHTML = "";
+  LEVELS.forEach((lvl, idx) => {
+    const unlocked = lvl.id <= state.progress.unlockedLevel;
+    const record = state.progress.completed[lvl.id];
+
+    const card = document.createElement("article");
+    card.className = `level-card ${unlocked ? "unlocked" : "locked"}`;
+
+    const statusLine = record
+      ? `COMPLETED • Best Remaining: ${record.bestMovesLeft} moves`
+      : unlocked
+        ? "UNLOCKED • Ready for deployment"
+        : `LOCKED • Complete Level ${lvl.id - 1} to unlock`;
+
+    const reflectorCount = lvl.map.join("").match(/[/\\]/g)?.length || 0;
+
+    card.innerHTML = `
+      <div>
+        <div class="level-card-top">
+          <span class="level-num">SECTOR 0${lvl.id}</span>
+          <span class="diff-badge ${lvl.diffClass}">${lvl.difficulty}</span>
+        </div>
+        <h3>${lvl.name}</h3>
+        <p>${lvl.description}</p>
+        <div class="level-schematic">
+          <span>OPTICS: ${lvl.periscopes.length} NODES</span>
+          <span>MIRRORS: ${reflectorCount}</span>
+        </div>
+      </div>
+      <div>
+        <div class="level-meta">
+          <span>Budget: <strong>${lvl.moveBudget} moves</strong></span>
+          <span>Sentries: <strong>${lvl.sentries.length}</strong></span>
+          <span>Tremors: <strong>${lvl.tremorConfig.enabled ? `${lvl.tremorConfig.interval}s` : "None"}</strong></span>
+          <span>Surges: <strong>${lvl.disruptionConfig.enabled ? `${lvl.disruptionConfig.interval}s` : "None"}</strong></span>
+        </div>
+        <div class="level-card-footer" style="margin-top:10px;">
+          <div class="level-status-line ${record ? "done" : ""}">${statusLine}</div>
+          <button class="btn ${unlocked ? "btn-primary btn-glow" : "btn-ghost"}" type="button" ${unlocked ? "" : "disabled"
+      }>${unlocked ? `DEPLOY LEVEL ${lvl.id}` : "LOCKED"}</button>
+        </div>
+      </div>
+    `;
+
+    const deployBtn = card.querySelector("button");
+    if (unlocked) {
+      deployBtn.addEventListener("click", () => {
+        AudioEngine.click();
+        startLevelFromMenu(idx);
+      });
+    }
+
+    dom.levelCardsGrid.appendChild(card);
+  });
+}
+
+function showToast(msg, variant = "info", duration = 2.4) {
+  dom.canvasToast.textContent = msg;
+  dom.canvasToast.className = "canvas-toast";
+  if (variant === "warn") dom.canvasToast.classList.add("warn");
+  if (variant === "danger") dom.canvasToast.classList.add("danger");
+  state.toastTimer = duration;
+}
+
+// ----------------------------------------------------------------------------
+// 2. LEVEL LOADING
+// ----------------------------------------------------------------------------
+function loadLevel(levelIndex) {
+  const def = LEVELS[levelIndex];
+  if (!def) return;
+
+  state.currentLevelIndex = levelIndex;
+  state.level = def;
+  state.paused = false;
+  state.ended = false;
+  hideAllGameplayModals();
+
+  state.rows = def.map.length;
+  state.cols = def.map[0].length;
+  state.grid = def.map.map((row) => row.split(""));
+
+  state.startPos = { x: 1, y: 1 };
+  state.exitPos = { x: 1, y: 1 };
+  state.receptorPos = null;
+  state.receptorPowered = !def.requiresReceptor;
+
+  // Locate special tiles and build decorative under-floor conduits
+  state.conduitPaths = [];
+  for (let y = 0; y < state.rows; y++) {
+    for (let x = 0; x < state.cols; x++) {
+      const ch = state.grid[y][x];
+      if (ch === TILE_START) state.startPos = { x, y };
+      else if (ch === TILE_EXIT) state.exitPos = { x, y };
+      else if (ch === TILE_RECEPTOR) state.receptorPos = { x, y };
+      else if (ch === TILE_FLOOR && (x + y) % 5 === 0) {
+        state.conduitPaths.push({ x, y, horizontal: (x * 3 + y) % 2 === 0 });
+      }
+    }
+  }
+
+  // Initialize Player
+  state.player = {
+    x: state.startPos.x,
+    y: state.startPos.y,
+    renderX: state.startPos.x,
+    renderY: state.startPos.y,
+    facing: 1,
+    stepGlow: 0
+  };
+
+  // Initialize Periscopes
+  state.periscopes = def.periscopes.map((p) => ({
+    id: p.id,
+    x: p.x,
+    y: p.y,
+    dir: p.dir,
+    visualAngle: p.dir * (Math.PI / 2),
+    rotTrail: 0,
+    emitter: Boolean(p.emitter),
+    linked: Boolean(p.emitter),
+    pulse: 0
+  }));
+
+  // Initialize Sentries
+  state.sentries = def.sentries.map((s) => ({
+    id: s.id,
+    waypoints: s.waypoints.map(([wx, wy]) => ({ x: wx, y: wy })),
+    speed: s.speed,
+    waypointIndex: 0,
+    forward: true,
+    x: s.waypoints[0][0],
+    y: s.waypoints[0][1],
+    angle: 0,
+    scanPulse: Math.random() * Math.PI * 2,
+    trail: []
+  }));
+
+  // Reset Budgets & Tracking
+  state.maxMoves = def.moveBudget;
+  state.remainingMoves = def.moveBudget;
+  state.movesTaken = 0;
+  state.refundsEarned = 0;
+  state.prismRotations = 0;
+  state.elapsedTime = 0;
+
+  state.consumedMatchTiles = new Set();
+  state.illuminatedTiles = new Set();
+  state.beamSegments = [];
+  state.beamReflections = [];
+
+  // Reset Hazard & Tremor & Disruption State
+  state.hazardGraceTimer = 0;
+  state.hazardGraceActive = false;
+
+  state.tremorTimer = def.tremorConfig.enabled ? def.tremorConfig.interval : 0;
+  state.tremorWarning = false;
+  state.tremorFlashTimer = 0;
+  state.tremorCount = 0;
+  state.tremorWaves = [];
+  state.lastShiftedIds = [];
+  state.shakeIntensity = 0;
+
+  state.disruptionTimer = def.disruptionConfig.enabled ? def.disruptionConfig.interval : 0;
+  state.laserDisrupted = false;
+  state.disruptionRemaining = 0;
+
+  state.fxParticles = [];
+  state.floatingTexts = [];
+  state.toastTimer = 0;
+  dom.canvasToast.classList.add("hidden");
+
+  // Tutorial banner
+  if (def.tutorialText) {
+    dom.tutorialText.textContent = def.tutorialText;
+    dom.tutorialBanner.classList.remove("hidden");
+  } else {
+    dom.tutorialBanner.classList.add("hidden");
+  }
+
+  initAmbientParticles();
+  buildTouchPrismButtons();
+  calculatePeriscopeBeams();
+  resizeCanvas();
+  updateHUD();
+}
+
+function initAmbientParticles() {
+  state.ambientParticles = [];
+  for (let i = 0; i < 56; i++) {
+    state.ambientParticles.push({
+      x: Math.random(),
+      y: Math.random(),
+      vx: (Math.random() - 0.5) * 0.016,
+      vy: -0.008 - Math.random() * 0.019,
+      radius: 0.9 + Math.random() * 2.2,
+      alpha: 0.16 + Math.random() * 0.45,
+      color: Math.random() < 0.72 ? "56, 189, 248" : "203, 213, 225"
+    });
+  }
+}
+
+function buildTouchPrismButtons() {
+  dom.prismTouchButtons.innerHTML = "";
+  state.periscopes.forEach((node) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "prism-touch-btn";
+    btn.dataset.nodeId = node.id;
+    btn.textContent = `${node.id} ${DIR_VECTORS[node.dir].arrow}`;
+    btn.addEventListener("click", () => {
+      if (!state.paused && !state.ended) {
+        rotatePrism(node.id, 1);
+      }
+    });
+    dom.prismTouchButtons.appendChild(btn);
+  });
+}
+
+// ----------------------------------------------------------------------------
+// 3. PLAYER MOVEMENT
+// ----------------------------------------------------------------------------
+function movePlayer(dx, dy) {
+  if (state.screen !== "game" || state.paused || state.ended) return;
+
+  const targetX = state.player.x + dx;
+  const targetY = state.player.y + dy;
+
+  if (dx === 0 && dy === -1) state.player.facing = 0;
+  else if (dx === 1 && dy === 0) state.player.facing = 1;
+  else if (dx === 0 && dy === 1) state.player.facing = 2;
+  else if (dx === -1 && dy === 0) state.player.facing = 3;
+
+  if (!isTileWalkable(targetX, targetY)) {
+    AudioEngine.wallBump();
+    spawnBurst(targetX + 0.5, targetY + 0.5, "#94a3b8", 7, 1.8);
+    return;
+  }
+
+  const tile = state.grid[targetY][targetX];
+
+  if (tile === TILE_EXIT && state.level.requiresReceptor && !state.receptorPowered) {
+    AudioEngine.wallBump();
+    showToast("EXIT LOCKED! Align beam onto Exit Receptor [R] first.", "warn", 2.4);
+    spawnBurst(targetX + 0.5, targetY + 0.5, "#ffb020", 12, 2.4);
+    return;
+  }
+
+  state.player.x = targetX;
+  state.player.y = targetY;
+  state.player.stepGlow = 1;
+  state.movesTaken += 1;
+
+  const key = `${targetX},${targetY}`;
+  const isIlluminated = state.illuminatedTiles.has(key) && !state.laserDisrupted;
+
+  if (tile === TILE_HAZARD && !isIlluminated) {
+    AudioEngine.lose();
+    spawnBurst(targetX + 0.5, targetY + 0.5, "#ff3b5c", 30, 4.4);
+    triggerGameOver(
+      "Entered an unstabilized Volatile Hazard Corridor! Rotate periscopes so a cobalt laser stabilizes the corridor first."
+    );
+    return;
+  }
+
+  if (tile !== TILE_HAZARD || isIlluminated) {
+    state.hazardGraceActive = false;
+    state.hazardGraceTimer = 0;
+  }
+
+  const survivedBudget = manageMoveBudget(targetX, targetY, tile, isIlluminated);
+  updateHUD();
+
+  if (!survivedBudget) return;
+
+  if (tile === TILE_EXIT && (!state.level.requiresReceptor || state.receptorPowered)) {
+    completeLevel();
+  }
+}
+
+function isTileWalkable(x, y) {
+  if (x < 0 || x >= state.cols || y < 0 || y >= state.rows) return false;
+  const tile = state.grid[y][x];
+  if (
+    tile === TILE_WALL ||
+    tile === TILE_CRYSTAL ||
+    tile === TILE_MIRROR_FWD ||
+    tile === TILE_MIRROR_BACK ||
+    tile === TILE_RECEPTOR ||
+    tile === TILE_PERISCOPE
+  ) {
+    return false;
+  }
+  if (state.periscopes.some((p) => p.x === x && p.y === y)) return false;
+  return true;
+}
+
+// ----------------------------------------------------------------------------
+// 4. MOVE BUDGET MANAGEMENT
+// ----------------------------------------------------------------------------
+function manageMoveBudget(x, y, tile, isIlluminated) {
+  const key = `${x},${y}`;
+  state.remainingMoves -= 1;
+
+  if (tile === TILE_MATCH && isIlluminated && !state.consumedMatchTiles.has(key)) {
+    state.consumedMatchTiles.add(key);
+    state.remainingMoves += 1;
+    state.refundsEarned += 1;
+
+    AudioEngine.exactMatchRefund();
+    spawnBurst(x + 0.5, y + 0.5, "#00d8ff", 20, 3.4);
+    state.floatingTexts.push({
+      x: x + 0.5,
+      y: y + 0.25,
+      text: "EXACT MATCH +1",
+      color: "#00f0ff",
+      life: 1.05,
+      maxLife: 1.05
+    });
+    dom.hudMoves.classList.remove("hud-refund-flash");
+    void dom.hudMoves.offsetWidth;
+    dom.hudMoves.classList.add("hud-refund-flash");
+    showToast("EXACT MATCH! Step cost refunded (+1 Move).", "info", 1.8);
+  } else {
+    AudioEngine.step();
+  }
+
+  const atUnlockedExit =
+    tile === TILE_EXIT && (!state.level.requiresReceptor || state.receptorPowered);
+
+  if (state.remainingMoves <= 0 && !atUnlockedExit) {
+    state.remainingMoves = 0;
+    updateHUD();
+    AudioEngine.lose();
+    triggerGameOver(
+      "Move budget exhausted! Use beam-lit Exact-Match (◇) pads to refund steps along the route."
+    );
+    return false;
+  }
+
+  return true;
+}
+
+// ----------------------------------------------------------------------------
+// 5. PRISM ROTATION
+// ----------------------------------------------------------------------------
+function rotatePrism(nodeId, delta = 1) {
+  if (state.screen !== "game" || state.paused || state.ended) return;
+
+  const node = state.periscopes.find((p) => p.id === nodeId);
+  if (!node) return;
+
+  const prevReceptor = state.receptorPowered;
+  const prevLinkedCount = state.periscopes.filter((p) => p.linked).length;
+
+  node.dir = (node.dir + (delta >= 0 ? 1 : 3)) % 4;
+  node.pulse = 1.0;
+  node.rotTrail = delta >= 0 ? 1.0 : -1.0;
+  state.prismRotations += 1;
+  state.lastShiftedIds = state.lastShiftedIds.filter((id) => id !== node.id);
+
+  AudioEngine.rotatePrism();
+  spawnBurst(node.x + 0.5, node.y + 0.5, "#38bdf8", 14, 2.6);
+
+  calculatePeriscopeBeams();
+  updateHUD();
+
+  const newLinkedCount = state.periscopes.filter((p) => p.linked).length;
+  if (!prevReceptor && state.receptorPowered) {
+    AudioEngine.linkBeam();
+    showToast("EXIT RECEPTOR [R] ENERGIZED — EXIT UNLOCKED!", "info", 2.5);
+  } else if (newLinkedCount > prevLinkedCount) {
+    AudioEngine.linkBeam();
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 6. PERISCOPE BEAM CALCULATIONS
+// ----------------------------------------------------------------------------
+function calculatePeriscopeBeams() {
+  state.beamSegments = [];
+  state.beamReflections = [];
+  state.illuminatedTiles = new Set();
+
+  state.periscopes.forEach((node) => {
+    node.linked = node.emitter;
+  });
+
+  state.receptorPowered = !state.level.requiresReceptor;
+
+  const queue = [];
+  const emittedNodes = new Set();
+
+  state.periscopes.forEach((node) => {
+    if (node.emitter) {
+      queue.push(node);
+      emittedNodes.add(node.id);
+    }
+  });
+
+  let guard = 0;
+  while (queue.length > 0 && guard < 16) {
+    guard++;
+    const sourceNode = queue.shift();
+    traceBeamFromNode(sourceNode, queue, emittedNodes);
+  }
+
+  const playerKey = `${state.player.x},${state.player.y}`;
+  const playerTile = state.grid[state.player.y]?.[state.player.x];
+  const playerTileSafe = state.illuminatedTiles.has(playerKey) && !state.laserDisrupted;
+
+  if (playerTile === TILE_HAZARD && !playerTileSafe) {
+    if (!state.hazardGraceActive) {
+      state.hazardGraceActive = true;
+      state.hazardGraceTimer = 2.6;
+      showToast("BEAM LOST! Re-align prism or step off corridor!", "danger", 2.4);
+    } else if (state.tremorFlashTimer > 1.5) {
+      state.hazardGraceTimer = Math.max(state.hazardGraceTimer, 2.4);
+    }
+  } else {
+    state.hazardGraceActive = false;
+    state.hazardGraceTimer = 0;
+  }
+}
+
+function traceBeamFromNode(sourceNode, queue, emittedNodes) {
+  let cx = sourceNode.x;
+  let cy = sourceNode.y;
+  let { dx, dy } = DIR_VECTORS[sourceNode.dir];
+
+  let segStartX = cx + 0.5;
+  let segStartY = cy + 0.5;
+  const visitedRayStates = new Set();
+
+  for (let step = 0; step < 64; step++) {
+    const stateKey = `${cx},${cy},${dx},${dy}`;
+    if (visitedRayStates.has(stateKey)) break;
+    visitedRayStates.add(stateKey);
+
+    const nx = cx + dx;
+    const ny = cy + dy;
+
+    if (nx < 0 || nx >= state.cols || ny < 0 || ny >= state.rows) {
+      state.beamSegments.push({ x1: segStartX, y1: segStartY, x2: cx + 0.5, y2: cy + 0.5 });
+      break;
+    }
+
+    const tile = state.grid[ny][nx];
+
+    // Wall or Crystal stops beam (Crystals emit shimmering crystal impact particles!)
+    if (tile === TILE_WALL || tile === TILE_CRYSTAL) {
+      const hitX = cx + 0.5 + dx * 0.5;
+      const hitY = cy + 0.5 + dy * 0.5;
+      state.beamSegments.push({ x1: segStartX, y1: segStartY, x2: hitX, y2: hitY });
+      state.beamReflections.push({
+        x: hitX,
+        y: hitY,
+        kind: tile === TILE_CRYSTAL ? "crystal" : "impact"
+      });
+      break;
+    }
+
+    const hitNode = state.periscopes.find((p) => p.x === nx && p.y === ny);
+    if (hitNode) {
+      state.beamSegments.push({ x1: segStartX, y1: segStartY, x2: nx + 0.5, y2: ny + 0.5 });
+      state.beamReflections.push({ x: nx + 0.5, y: ny + 0.5, kind: "node" });
+      if (!state.laserDisrupted) {
+        hitNode.linked = true;
+      }
+      if (!emittedNodes.has(hitNode.id)) {
+        emittedNodes.add(hitNode.id);
+        queue.push(hitNode);
+      }
+      break;
+    }
+
+    if (tile === TILE_RECEPTOR) {
+      state.beamSegments.push({ x1: segStartX, y1: segStartY, x2: nx + 0.5, y2: ny + 0.5 });
+      state.beamReflections.push({ x: nx + 0.5, y: ny + 0.5, kind: "receptor" });
+      if (!state.laserDisrupted) {
+        state.receptorPowered = true;
+      }
+      break;
+    }
+
+    if (tile === TILE_MIRROR_FWD || tile === TILE_MIRROR_BACK) {
+      const centerX = nx + 0.5;
+      const centerY = ny + 0.5;
+      state.beamSegments.push({ x1: segStartX, y1: segStartY, x2: centerX, y2: centerY });
+      state.beamReflections.push({ x: centerX, y: centerY, kind: "mirror" });
+
+      const nextDx = tile === TILE_MIRROR_FWD ? -dy : dy;
+      const nextDy = tile === TILE_MIRROR_FWD ? -dx : dx;
+
+      dx = nextDx;
+      dy = nextDy;
+      cx = nx;
+      cy = ny;
+      segStartX = centerX;
+      segStartY = centerY;
+      continue;
+    }
+
+    if (!state.laserDisrupted) {
+      state.illuminatedTiles.add(`${nx},${ny}`);
+    }
+
+    cx = nx;
+    cy = ny;
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 7. ENEMY PATROL MOVEMENT
+// ----------------------------------------------------------------------------
+function updateEnemyPatrols(dt) {
+  state.sentries.forEach((sentry) => {
+    sentry.scanPulse += dt * 4.8;
+    if (sentry.waypoints.length < 2) return;
+
+    const targetIdx = sentry.forward ? sentry.waypointIndex + 1 : sentry.waypointIndex - 1;
+    const target = sentry.waypoints[targetIdx];
+
+    const dx = target.x - sentry.x;
+    const dy = target.y - sentry.y;
+    const dist = Math.hypot(dx, dy);
+    const step = sentry.speed * dt;
+
+    if (dist > 0.0001) {
+      sentry.angle = Math.atan2(dy, dx);
+    }
+
+    // Record light trail history for robotic hover glow
+    sentry.trail.push({ x: sentry.x, y: sentry.y, alpha: 0.65 });
+    if (sentry.trail.length > 7) sentry.trail.shift();
+    sentry.trail.forEach((t) => { t.alpha *= 0.84; });
+
+    if (dist <= step) {
+      sentry.x = target.x;
+      sentry.y = target.y;
+      sentry.waypointIndex = targetIdx;
+
+      if (sentry.waypointIndex >= sentry.waypoints.length - 1) {
+        sentry.forward = false;
+      } else if (sentry.waypointIndex <= 0) {
+        sentry.forward = true;
+      }
+    } else {
+      sentry.x += (dx / dist) * step;
+      sentry.y += (dy / dist) * step;
+    }
+  });
+}
+
+// ----------------------------------------------------------------------------
+// 8. COLLISION DETECTION
+// ----------------------------------------------------------------------------
+function checkCollisions(dt) {
+  for (const sentry of state.sentries) {
+    const dist = Math.hypot(state.player.renderX - sentry.x, state.player.renderY - sentry.y);
+    if (dist < 0.5) {
+      AudioEngine.lose();
+      spawnBurst(state.player.renderX + 0.5, state.player.renderY + 0.5, "#ff3b5c", 30, 4.5);
+      triggerGameOver("Intercepted by a patrolling Cobalt Mine Sentry!");
+      return;
+    }
+  }
+
+  if (state.hazardGraceActive) {
+    state.hazardGraceTimer -= dt;
+    if (Math.random() < 0.4) {
+      spawnBurst(state.player.x + 0.5, state.player.y + 0.5, "#ff5c7a", 1, 1.6);
+    }
+    if (state.hazardGraceTimer <= 0) {
+      AudioEngine.lose();
+      spawnBurst(state.player.x + 0.5, state.player.y + 0.5, "#ff3b5c", 28, 4.2);
+      triggerGameOver(
+        "Hazard Corridor destabilized under your feet! Re-align periscopes promptly after tremors."
+      );
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 9. MAGNETIC ORE TREMORS & LASER DISRUPTIONS
+// ----------------------------------------------------------------------------
+function updateMagneticTremors(dt) {
+  const cfg = state.level.tremorConfig;
+  if (!cfg.enabled) return;
+
+  if (state.tremorFlashTimer > 0) {
+    state.tremorFlashTimer = Math.max(0, state.tremorFlashTimer - dt);
+  }
+  if (state.shakeIntensity > 0) {
+    state.shakeIntensity = Math.max(0, state.shakeIntensity - dt * 16);
+  }
+
+  // Update expanding electromagnetic shockwave rings
+  for (let i = state.tremorWaves.length - 1; i >= 0; i--) {
+    const wave = state.tremorWaves[i];
+    wave.radius += dt * 7.5;
+    wave.alpha -= dt * 0.9;
+    if (wave.alpha <= 0) state.tremorWaves.splice(i, 1);
+  }
+
+  state.tremorTimer -= dt;
+
+  if (!state.tremorWarning && state.tremorTimer <= cfg.warningDuration) {
+    state.tremorWarning = true;
+    AudioEngine.tremorWarn();
+    showToast("MAGNETIC ORE TREMOR IMMINENT!", "warn", 2.0);
+  }
+
+  // Rising magnetized purple-cobalt spores during warning
+  if (state.tremorWarning && Math.random() < 0.35) {
+    state.fxParticles.push({
+      x: 1 + Math.random() * (state.cols - 2),
+      y: 1 + Math.random() * (state.rows - 2),
+      vx: (Math.random() - 0.5) * 0.6,
+      vy: -1.4 - Math.random() * 1.2,
+      color: "#c084fc",
+      size: 2 + Math.random() * 2,
+      life: 0.55,
+      maxLife: 0.55
+    });
+  }
+
+  if (state.tremorTimer <= 0) {
+    triggerMagneticTremor();
+    state.tremorTimer = cfg.interval;
+    state.tremorWarning = false;
+  }
+}
+
+function triggerMagneticTremor() {
+  const cfg = state.level.tremorConfig;
+  if (!cfg.enabled) return;
+
+  state.tremorCount += 1;
+  state.tremorFlashTimer = 2.0;
+  state.shakeIntensity = state.progress.shakeOn ? 8.5 : 0;
+
+  const sorted = [...state.periscopes].sort((a, b) => Number(b.linked) - Number(a.linked));
+  const candidates = sorted.slice(0, Math.min(cfg.shiftCount, sorted.length));
+  state.lastShiftedIds = [];
+
+  candidates.forEach((node, idx) => {
+    const shiftDir = (state.tremorCount + idx) % 2 === 0 ? 1 : 3;
+    node.dir = (node.dir + shiftDir) % 4;
+    node.pulse = 1.3;
+    node.rotTrail = shiftDir === 1 ? 1.0 : -1.0;
+    state.lastShiftedIds.push(node.id);
+    state.tremorWaves.push({ x: node.x + 0.5, y: node.y + 0.5, radius: 0.3, alpha: 0.95 });
+    spawnBurst(node.x + 0.5, node.y + 0.5, "#c04dff", 20, 3.6);
+  });
+
+  AudioEngine.tremorStrike();
+  calculatePeriscopeBeams();
+  updateHUD();
+  showToast(
+    `MAGNETIC TREMOR! ${state.lastShiftedIds.join(" & ")} shifted — re-align prisms!`,
+    "danger",
+    2.8
+  );
+}
+
+function updateLaserDisruptions(dt) {
+  const cfg = state.level.disruptionConfig;
+  if (!cfg.enabled) return;
+
+  if (state.laserDisrupted) {
+    state.disruptionRemaining -= dt;
+    if (state.disruptionRemaining <= 0) {
+      state.laserDisrupted = false;
+      state.disruptionTimer = cfg.interval;
+      calculatePeriscopeBeams();
+      updateHUD();
+      showToast("Laser optics stabilized. Beams restored!", "info", 1.8);
+    }
+    return;
+  }
+
+  state.disruptionTimer -= dt;
+  if (state.disruptionTimer <= 0) {
+    state.laserDisrupted = true;
+    state.disruptionRemaining = cfg.duration;
+    AudioEngine.disruption();
+    calculatePeriscopeBeams();
+    updateHUD();
+    showToast("CORE SURGE: Temporary laser disruption (2.4s)!", "warn", 2.3);
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 10. LEVEL COMPLETION & GAME OVER
+// ----------------------------------------------------------------------------
+function completeLevel() {
+  if (state.ended) return;
+  state.ended = true;
+  AudioEngine.win();
+
+  const lvlId = state.level.id;
+  const prev = state.progress.completed[lvlId];
+  const bestLeft = prev ? Math.max(prev.bestMovesLeft, state.remainingMoves) : state.remainingMoves;
+  const bestRefunds = prev ? Math.max(prev.bestRefunds, state.refundsEarned) : state.refundsEarned;
+
+  state.progress.completed[lvlId] = {
+    bestMovesLeft: bestLeft,
+    bestRefunds: bestRefunds
+  };
+
+  if (lvlId >= state.progress.unlockedLevel && lvlId < LEVELS.length) {
+    state.progress.unlockedLevel = lvlId + 1;
+  }
+  saveProgress();
+  updateTitleProgressNote();
+
+  const statsMarkup = `
+    <div class="stat-cell"><span class="k">SECTOR</span><span class="v">${state.level.code}: ${state.level.name}</span></div>
+    <div class="stat-cell"><span class="k">REMAINING BUDGET</span><span class="v">${state.remainingMoves} / ${state.maxMoves}</span></div>
+    <div class="stat-cell"><span class="k">EXACT-MATCH REFUNDS</span><span class="v">+${state.refundsEarned} STEPS</span></div>
+    <div class="stat-cell"><span class="k">PRISM ROTATIONS</span><span class="v">${state.prismRotations}</span></div>
+  `;
+
+  if (state.currentLevelIndex === LEVELS.length - 1) {
+    openVictoryModal();
+  } else {
+    dom.completeSubtitle.textContent = `Level ${lvlId} (${state.level.name}) cleared! Level ${lvlId + 1
+      } is now unlocked.`;
+    dom.completeStats.innerHTML = statsMarkup;
+    dom.modalComplete.classList.remove("hidden");
+  }
+}
+
+function openVictoryModal() {
+  const totalBestMoves = Object.values(state.progress.completed).reduce(
+    (sum, item) => sum + (item.bestMovesLeft || 0),
+    0
+  );
+  dom.victoryStats.innerHTML = `
+    <div class="stat-cell"><span class="k">SECTORS CLEARED</span><span class="v">3 / 3</span></div>
+    <div class="stat-cell"><span class="k">FINAL BUDGET LEFT</span><span class="v">${state.remainingMoves} / ${state.maxMoves}</span></div>
+    <div class="stat-cell"><span class="k">FINAL REFUNDS</span><span class="v">+${state.refundsEarned}</span></div>
+    <div class="stat-cell"><span class="k">COMBINED SURPLUS</span><span class="v">${totalBestMoves} MOVES</span></div>
+  `;
+  dom.modalVictory.classList.remove("hidden");
+}
+
+function triggerGameOver(reason) {
+  if (state.ended) return;
+  state.ended = true;
+  dom.gameoverReason.textContent = reason;
+  dom.gameoverStats.innerHTML = `
+    <div class="stat-cell"><span class="k">SECTOR</span><span class="v">${state.level.code}: ${state.level.name}</span></div>
+    <div class="stat-cell"><span class="k">MOVES REMAINING</span><span class="v">${state.remainingMoves} / ${state.maxMoves}</span></div>
+    <div class="stat-cell"><span class="k">REFUNDS CLAIMED</span><span class="v">+${state.refundsEarned}</span></div>
+    <div class="stat-cell"><span class="k">POSITION</span><span class="v">(${state.player.x}, ${state.player.y})</span></div>
+  `;
+  dom.modalGameOver.classList.remove("hidden");
+}
+
+// ----------------------------------------------------------------------------
+// 11. GAME RESTART
+// ----------------------------------------------------------------------------
+function restartLevel() {
+  hideAllGameplayModals();
+  loadLevel(state.currentLevelIndex);
+  playLevelTransition(LEVELS[state.currentLevelIndex]);
+}
+
+// ----------------------------------------------------------------------------
+// HUD UPDATES (WITH ANIMATED PROGRESS BARS)
+// ----------------------------------------------------------------------------
+function updateHUD() {
+  if (!state.level) return;
+
+  dom.hudLevelName.textContent = `${state.level.code}: ${state.level.name}`;
+  if (dom.hudSectorBar) {
+    dom.hudSectorBar.style.width = `${Math.round((state.level.id / LEVELS.length) * 100)}%`;
+  }
+
+  dom.hudPlayerPos.textContent = `(${state.player.x}, ${state.player.y})`;
+
+  dom.hudMoves.textContent = `${state.remainingMoves} / ${state.maxMoves}`;
+  dom.hudMoves.classList.remove("hud-moves-low", "hud-moves-critical");
+  const movePct = Math.max(0, Math.min(100, (state.remainingMoves / state.maxMoves) * 100));
+  if (dom.hudMovesBar) {
+    dom.hudMovesBar.style.width = `${movePct}%`;
+    dom.hudMovesBar.className = "hud-progress-fill cobalt";
+  }
+
+  if (state.remainingMoves <= 3) {
+    dom.hudMoves.classList.add("hud-moves-critical");
+    if (dom.hudMovesBar) dom.hudMovesBar.classList.add("critical");
+  } else if (state.remainingMoves <= Math.ceil(state.maxMoves * 0.35)) {
+    dom.hudMoves.classList.add("hud-moves-low");
+    if (dom.hudMovesBar) dom.hudMovesBar.classList.add("low");
+  }
+
+  const linkedCount = state.periscopes.filter((p) => p.linked).length;
+  dom.hudNodes.textContent = `${state.periscopes.length} NODES (${linkedCount} LINKED)`;
+  if (dom.hudNodesBar) {
+    const linkPct = (linkedCount / Math.max(1, state.periscopes.length)) * 100;
+    dom.hudNodesBar.style.width = `${linkPct}%`;
+  }
+
+  dom.hudPrismDirs.innerHTML = "";
+  state.periscopes.forEach((p) => {
+    const chip = document.createElement("span");
+    const shifted = state.lastShiftedIds.includes(p.id);
+    chip.className = `prism-chip ${p.linked ? "linked" : ""} ${shifted ? "shifted" : ""}`;
+    chip.textContent = `${p.id}:${DIR_VECTORS[p.dir].arrow}`;
+    dom.hudPrismDirs.appendChild(chip);
+  });
+
+  const touchBtns = dom.prismTouchButtons.querySelectorAll(".prism-touch-btn");
+  touchBtns.forEach((btn) => {
+    const node = state.periscopes.find((p) => p.id === btn.dataset.nodeId);
+    if (node) {
+      btn.textContent = `${node.id} ${DIR_VECTORS[node.dir].arrow}`;
+      btn.classList.toggle("linked", node.linked);
+    }
+  });
+
+  dom.hudTremor.className = "hud-value";
+  if (!state.level.tremorConfig.enabled) {
+    dom.hudTremor.textContent = "INACTIVE";
+    dom.hudTremor.classList.add("status-ok");
+    if (dom.hudTremorBar) dom.hudTremorBar.style.width = "0%";
+  } else {
+    const interval = state.level.tremorConfig.interval;
+    const chargePct = Math.max(0, Math.min(100, ((interval - state.tremorTimer) / interval) * 100));
+    if (dom.hudTremorBar) dom.hudTremorBar.style.width = `${chargePct}%`;
+
+    if (state.laserDisrupted) {
+      dom.hudTremor.textContent = `DISRUPTED (${state.disruptionRemaining.toFixed(1)}s)`;
+      dom.hudTremor.classList.add("status-danger");
+    } else if (state.tremorFlashTimer > 0) {
+      dom.hudTremor.textContent = "TREMOR SHIFT!";
+      dom.hudTremor.classList.add("status-tremor");
+    } else if (state.tremorWarning) {
+      dom.hudTremor.textContent = `WARNING (${state.tremorTimer.toFixed(1)}s)`;
+      dom.hudTremor.classList.add("status-warn");
+    } else {
+      const extra = state.level.disruptionConfig.enabled
+        ? ` | SURGE ${Math.ceil(state.disruptionTimer)}s`
+        : "";
+      dom.hudTremor.textContent = `STABLE (${Math.ceil(state.tremorTimer)}s)${extra}`;
+      dom.hudTremor.classList.add("status-ok");
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// MAIN LOOP, MENU ANIMATION & VISUAL PARTICLES
+// ----------------------------------------------------------------------------
+function gameLoop(now) {
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+  lastFrameTime = now;
+  state.time += dt;
+
+  if (state.screen !== "game") {
+    renderMenuBackdrop(dt);
+  } else if (state.level) {
+    updateGame(dt);
+    renderGame();
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+function renderMenuBackdrop(dt) {
+  const ctx = dom.menuBgCtx;
+  const canvas = dom.menuBgCanvas;
+  if (!ctx || !canvas) return;
+  const w = canvas.width;
+  const h = canvas.height;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Subtle cobalt-navy scanning laser rays across menu backdrop
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 3; i++) {
+    const angle = -0.35 + Math.sin(state.time * 0.28 + i * 2.1) * 0.25;
+    const ox = w * (0.15 + i * 0.35);
+    const oy = h * (i % 2 === 0 ? 0.1 : 0.9);
+    const ex = ox + Math.cos(angle) * w * 0.9;
+    const ey = oy + Math.sin(angle) * h * 0.9;
+
+    const grad = ctx.createLinearGradient(ox, oy, ex, ey);
+    grad.addColorStop(0, "rgba(0, 208, 255, 0.14)");
+    grad.addColorStop(0.5, "rgba(29, 122, 252, 0.08)");
+    grad.addColorStop(1, "rgba(0, 208, 255, 0)");
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Drifting cobalt & silver subterranean dust particles
+  state.menuParticles.forEach((p) => {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    if (p.y < -0.05) p.y = 1.05;
+    if (p.x < -0.05) p.x = 1.05;
+    if (p.x > 1.05) p.x = -0.05;
+
+    ctx.fillStyle = `rgba(${p.hue}, ${p.alpha})`;
+    ctx.beginPath();
+    ctx.arc(p.x * w, p.y * h, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function updateGame(dt) {
+  // Smooth player interpolation
+  const lerpRate = Math.min(1, dt * 18);
+  state.player.renderX += (state.player.x - state.player.renderX) * lerpRate;
+  state.player.renderY += (state.player.y - state.player.renderY) * lerpRate;
+  state.player.stepGlow = Math.max(0, state.player.stepGlow - dt * 3);
+
+  // Smooth prism stalk rotation & motion trail decay
+  state.periscopes.forEach((p) => {
+    const targetAngle = p.dir * (Math.PI / 2);
+    let diff = targetAngle - p.visualAngle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    p.visualAngle += diff * Math.min(1, dt * 18);
+    p.pulse = Math.max(0, p.pulse - dt * 2.4);
+    p.rotTrail *= Math.pow(0.03, dt);
+    if (Math.abs(p.rotTrail) < 0.02) p.rotTrail = 0;
+  });
+
+  if (state.toastTimer > 0) {
+    state.toastTimer -= dt;
+    if (state.toastTimer <= 0) {
+      dom.canvasToast.classList.add("hidden");
+    }
+  }
+
+  // Emit continuous shimmering sparks when lasers strike crystals / crystal mirrors
+  emitCrystalLaserParticles();
+
+  updateParticles(dt);
+
+  if (state.paused || state.ended) return;
+
+  state.elapsedTime += dt;
+  updateEnemyPatrols(dt);
+  updateMagneticTremors(dt);
+  updateLaserDisruptions(dt);
+  checkCollisions(dt);
+
+  if (state.level.tremorConfig.enabled) {
+    updateHUD();
+  }
+}
+
+function emitCrystalLaserParticles() {
+  if (state.laserDisrupted) return;
+  state.beamReflections.forEach((pt) => {
+    if (pt.kind === "crystal" || pt.kind === "mirror") {
+      if (Math.random() < 0.65) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 0.7 + Math.random() * 1.9;
+        state.fxParticles.push({
+          x: pt.x,
+          y: pt.y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          color: Math.random() < 0.6 ? "#7af5ff" : "#e2e8f0",
+          size: 1.5 + Math.random() * 2.2,
+          life: 0.25 + Math.random() * 0.25,
+          maxLife: 0.5
+        });
+      }
+    }
+  });
+}
+
+function spawnBurst(gx, gy, color, count, speedScale = 2.5) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = (0.4 + Math.random() * 0.9) * speedScale;
+    state.fxParticles.push({
+      x: gx,
+      y: gy,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      color,
+      size: 2 + Math.random() * 2.8,
+      life: 0.35 + Math.random() * 0.45,
+      maxLife: 0.8
+    });
+  }
+}
+
+function updateParticles(dt) {
+  state.ambientParticles.forEach((p) => {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    if (p.y < -0.05) p.y = 1.05;
+    if (p.x < -0.05) p.x = 1.05;
+    if (p.x > 1.05) p.x = -0.05;
+  });
+
+  for (let i = state.fxParticles.length - 1; i >= 0; i--) {
+    const p = state.fxParticles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vx *= 0.93;
+    p.vy *= 0.93;
+    p.life -= dt;
+    if (p.life <= 0) state.fxParticles.splice(i, 1);
+  }
+
+  for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = state.floatingTexts[i];
+    ft.y -= dt * 0.75;
+    ft.life -= dt;
+    if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+  }
+}
+
+// ----------------------------------------------------------------------------
+// CANVAS RESIZING & RENDERING
+// ----------------------------------------------------------------------------
+function resizeCanvas() {
+  if (!dom.canvasStage || !state.cols || !state.rows) return;
+  const rect = dom.canvasStage.getBoundingClientRect();
+  if (rect.width < 20 || rect.height < 20) return;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.floor(rect.width * dpr);
+  const h = Math.floor(rect.height * dpr);
+
+  dom.canvas.width = w;
+  dom.canvas.height = h;
+  dom.canvas.style.width = `${Math.floor(rect.width)}px`;
+  dom.canvas.style.height = `${Math.floor(rect.height)}px`;
+
+  const padding = 14 * dpr;
+  const tileW = Math.floor((w - padding * 2) / state.cols);
+  const tileH = Math.floor((h - padding * 2) / state.rows);
+  state.tileSize = Math.max(18, Math.min(tileW, tileH));
+
+  const boardW = state.cols * state.tileSize;
+  const boardH = state.rows * state.tileSize;
+  state.boardOriginX = Math.floor((w - boardW) / 2);
+  state.boardOriginY = Math.floor((h - boardH) / 2);
+}
+
+function renderGame() {
+  const ctx = dom.ctx;
+  const w = dom.canvas.width;
+  const h = dom.canvas.height;
+  const ts = state.tileSize;
+
+  ctx.save();
+  ctx.clearRect(0, 0, w, h);
+
+  // Underground dark navy/black mine cavern lighting
+  const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, ts, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+  bgGrad.addColorStop(0, "#0a1c3c");
+  bgGrad.addColorStop(0.6, "#040d1e");
+  bgGrad.addColorStop(1, "#010308");
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle background mine rock strut lines outside board
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.05)";
+  ctx.lineWidth = 1;
+  for (let gx = 0; gx < w; gx += 48) {
+    ctx.beginPath();
+    ctx.moveTo(gx, 0);
+    ctx.lineTo(gx, h);
+    ctx.stroke();
+  }
+
+  // Floating underground spores / cobalt particles
+  state.ambientParticles.forEach((p) => {
+    ctx.fillStyle = `rgba(${p.color}, ${p.alpha})`;
+    ctx.beginPath();
+    ctx.arc(p.x * w, p.y * h, p.radius * (ts / 40), 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Camera shake on magnetic tremor
+  let shakeX = 0;
+  let shakeY = 0;
+  if (state.shakeIntensity > 0) {
+    shakeX = (Math.random() - 0.5) * state.shakeIntensity * 2;
+    shakeY = (Math.random() - 0.5) * state.shakeIntensity * 2;
+  } else if (state.tremorWarning && state.progress.shakeOn) {
+    shakeX = Math.sin(state.time * 42) * 1.6;
+  }
+
+  ctx.translate(state.boardOriginX + shakeX, state.boardOriginY + shakeY);
+
+  // Silver-cobalt industrial outer frame
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(-3, -3, state.cols * ts + 6, state.rows * ts + 6);
+  ctx.strokeStyle = "rgba(0, 208, 255, 0.35)";
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(-6, -6, state.cols * ts + 12, state.rows * ts + 12);
+
+  // Render Grid Tiles
+  for (let y = 0; y < state.rows; y++) {
+    for (let x = 0; x < state.cols; x++) {
+      renderTile(ctx, x, y, ts);
+    }
+  }
+
+  // Render Sub-floor Industrial Coolant Conduits
+  renderConduitDetails(ctx, ts);
+
+  // Render Conduit Tether from Receptor R to Exit E if level requires receptor
+  if (state.receptorPos) {
+    renderReceptorTether(ctx, ts);
+  }
+
+  // Render Electromagnetic Tremor Shockwaves
+  renderTremorWaves(ctx, ts);
+
+  // Render Realistic Blue Laser Beams
+  renderBeams(ctx, ts);
+
+  // Render Animated Periscope Nodes
+  state.periscopes.forEach((node) => renderPeriscopeNode(ctx, node, ts));
+
+  // Render Moving Robot Sentries
+  state.sentries.forEach((sentry) => renderSentry(ctx, sentry, ts));
+
+  // Render Player
+  renderPlayer(ctx, ts);
+
+  // Render FX Particles & Floating Refund Popups
+  renderFX(ctx, ts);
+
+  ctx.restore();
+
+  // Magnetic ore disturbance border & EMP scan sweep overlay
+  if (state.tremorWarning || state.tremorFlashTimer > 0) {
+    ctx.save();
+    const alpha = state.tremorFlashTimer > 0 ? 0.32 : 0.14 + Math.sin(state.time * 12) * 0.08;
+    ctx.strokeStyle = `rgba(181, 92, 255, ${alpha})`;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, w - 10, h - 10);
+
+    // Sweeping electromagnetic distortion scan bar
+    const sweepY = ((state.time * 260) % (h + 80)) - 40;
+    const sweepGrad = ctx.createLinearGradient(0, sweepY - 25, 0, sweepY + 25);
+    sweepGrad.addColorStop(0, "rgba(181, 92, 255, 0)");
+    sweepGrad.addColorStop(0.5, `rgba(181, 92, 255, ${alpha * 0.5})`);
+    sweepGrad.addColorStop(1, "rgba(181, 92, 255, 0)");
+    ctx.fillStyle = sweepGrad;
+    ctx.fillRect(0, sweepY - 25, w, 50);
+    ctx.restore();
+  }
+
+  if (state.laserDisrupted) {
+    ctx.save();
+    ctx.fillStyle = `rgba(255, 176, 32, ${0.06 + Math.sin(state.time * 24) * 0.04})`;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+}
+
+function renderConduitDetails(ctx, ts) {
+  ctx.save();
+  ctx.strokeStyle = "rgba(0, 180, 255, 0.14)";
+  ctx.lineWidth = Math.max(1.2, ts * 0.045);
+  state.conduitPaths.forEach((c) => {
+    const px = c.x * ts;
+    const py = c.y * ts;
+    ctx.beginPath();
+    if (c.horizontal) {
+      ctx.moveTo(px + ts * 0.12, py + ts * 0.5);
+      ctx.lineTo(px + ts * 0.88, py + ts * 0.5);
+    } else {
+      ctx.moveTo(px + ts * 0.5, py + ts * 0.12);
+      ctx.lineTo(px + ts * 0.5, py + ts * 0.88);
+    }
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+function renderTremorWaves(ctx, ts) {
+  if (state.tremorWaves.length === 0) return;
+  ctx.save();
+  state.tremorWaves.forEach((wave) => {
+    ctx.strokeStyle = `rgba(181, 92, 255, ${wave.alpha})`;
+    ctx.lineWidth = Math.max(2, ts * 0.07);
+    ctx.beginPath();
+    ctx.arc(wave.x * ts, wave.y * ts, wave.radius * ts, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+function renderTile(ctx, x, y, ts) {
+  const tile = state.grid[y][x];
+  const px = x * ts;
+  const py = y * ts;
+  const key = `${x},${y}`;
+  const isLit = state.illuminatedTiles.has(key) && !state.laserDisrupted;
+
+  // Base dark-navy industrial steel grating
+  ctx.fillStyle = (x + y) % 2 === 0 ? "#071226" : "#09162e";
+  ctx.fillRect(px, py, ts, ts);
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(px + 0.5, py + 0.5, ts - 1, ts - 1);
+
+  if (tile === TILE_WALL) {
+    // Silver-navy beveled metallic bulkhead wall
+    const grad = ctx.createLinearGradient(px, py, px + ts, py + ts);
+    grad.addColorStop(0, "#1e3252");
+    grad.addColorStop(0.5, "#112039");
+    grad.addColorStop(1, "#091324");
+    ctx.fillStyle = grad;
+    ctx.fillRect(px + 1, py + 1, ts - 2, ts - 2);
+
+    // Silver bevel highlight top/left
+    ctx.strokeStyle = "rgba(203, 213, 225, 0.28)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(px + 2, py + ts - 2);
+    ctx.lineTo(px + 2, py + 2);
+    ctx.lineTo(px + ts - 2, py + 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#2b4675";
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(px + 4, py + 4, ts - 8, ts - 8);
+
+    // Metallic rivets
+    ctx.fillStyle = "#94a3b8";
+    const r = Math.max(1.2, ts * 0.042);
+    const pad = ts * 0.17;
+    [
+      [px + pad, py + pad],
+      [px + ts - pad, py + pad],
+      [px + pad, py + ts - pad],
+      [px + ts - pad, py + ts - pad]
+    ].forEach(([rx, ry]) => {
+      ctx.beginPath();
+      ctx.arc(rx, ry, r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    return;
+  }
+
+  if (tile === TILE_CRYSTAL) {
+    // Animated Glowing Cobalt-Blue Crystal Cluster
+    ctx.fillStyle = "#060f20";
+    ctx.fillRect(px + 1, py + 1, ts - 2, ts - 2);
+
+    const cx = px + ts * 0.5;
+    const cy = py + ts * 0.55;
+    const pulse = 0.78 + Math.sin(state.time * 3.4 + x * 0.9 + y * 1.1) * 0.22;
+
+    const glow = ctx.createRadialGradient(cx, cy, ts * 0.04, cx, cy, ts * 0.65);
+    glow.addColorStop(0, `rgba(0, 216, 255, ${0.52 * pulse})`);
+    glow.addColorStop(0.55, `rgba(29, 122, 252, ${0.24 * pulse})`);
+    glow.addColorStop(1, "rgba(0, 120, 255, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(px - ts * 0.16, py - ts * 0.16, ts * 1.32, ts * 1.32);
+
+    // Base dark rock pedestal
+    ctx.fillStyle = "#16243d";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + ts * 0.22, ts * 0.34, ts * 0.12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Multi-faceted cobalt shards
+    drawCrystalShard(ctx, cx - ts * 0.17, cy + ts * 0.18, ts * 0.22, ts * 0.44, -0.28, "#0f5bd8", "#67e8f9");
+    drawCrystalShard(ctx, cx + ts * 0.17, cy + ts * 0.18, ts * 0.21, ts * 0.4, 0.3, "#144eb8", "#38bdf8");
+    drawCrystalShard(ctx, cx, cy + ts * 0.22, ts * 0.27, ts * 0.58, 0, "#1d8cf8", "#cffafe");
+
+    // Animated rising crystal glimmer dot
+    const orbOffset = ((state.time * 0.45 + (x + y) * 0.2) % 1);
+    ctx.fillStyle = `rgba(224, 248, 255, ${(1 - orbOffset) * 0.85})`;
+    ctx.beginPath();
+    ctx.arc(cx + Math.sin(state.time * 4 + x) * ts * 0.08, cy - orbOffset * ts * 0.42, Math.max(1.2, ts * 0.04), 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
+  if (tile === TILE_HAZARD) {
+    if (isLit) {
+      // Glowing Stabilized Safe Cobalt Force-Bridge
+      const scanShift = ((state.time * 1.4) % 1) * ts;
+      const bridgeGrad = ctx.createLinearGradient(px, py, px + ts, py + ts);
+      bridgeGrad.addColorStop(0, "rgba(0, 175, 255, 0.32)");
+      bridgeGrad.addColorStop(1, "rgba(29, 122, 252, 0.2)");
+      ctx.fillStyle = bridgeGrad;
+      ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
+
+      // Animated energy scan wave inside safe corridor
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(px + 3, py + 3, ts - 6, ts - 6);
+      ctx.clip();
+      ctx.fillStyle = "rgba(125, 240, 255, 0.18)";
+      ctx.fillRect(px + scanShift - ts * 0.25, py + 3, ts * 0.25, ts - 6);
+      ctx.restore();
+
+      ctx.strokeStyle = "#00d8ff";
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(px + 3, py + 3, ts - 6, ts - 6);
+
+      // Silver lock corners
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(px + 2, py + 2, 4, 4);
+      ctx.fillRect(px + ts - 6, py + ts - 6, 4, 4);
+
+      ctx.fillStyle = "rgba(207, 250, 254, 0.96)";
+      ctx.font = `800 ${Math.max(7, Math.floor(ts * 0.145))}px ${getMonoFont()}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText("SAFE", px + ts * 0.09, py + ts * 0.09);
+    } else {
+      // Dangerous Unstabilized Hazard Corridor
+      const pulse = 0.55 + Math.sin(state.time * 7 + x) * 0.25;
+      ctx.fillStyle = `rgba(255, 42, 78, ${0.22 * pulse})`;
+      ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(px + 3, py + 3, ts - 6, ts - 6);
+      ctx.clip();
+      ctx.strokeStyle = `rgba(255, 70, 95, ${0.58 * pulse})`;
+      ctx.lineWidth = Math.max(2, ts * 0.08);
+      for (let i = -ts; i < ts * 2; i += ts * 0.34) {
+        ctx.beginPath();
+        ctx.moveTo(px + i, py + ts);
+        ctx.lineTo(px + i + ts, py);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = "#ff3b5c";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(px + 2.5, py + 2.5, ts - 5, ts - 5);
+    }
+    return;
+  }
+
+  if (tile === TILE_MATCH) {
+    const consumed = state.consumedMatchTiles.has(key);
+    const cx = px + ts * 0.5;
+    const cy = py + ts * 0.5;
+    const r = ts * 0.27;
+
+    if (consumed) {
+      ctx.fillStyle = "rgba(16, 232, 164, 0.12)";
+      ctx.fillRect(px + 3, py + 3, ts - 6, ts - 6);
+      ctx.strokeStyle = "rgba(16, 232, 164, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.85, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = "#4af5bf";
+      ctx.font = `800 ${Math.max(10, Math.floor(ts * 0.28))}px ${getMonoFont()}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("✓", cx, cy);
+    } else if (isLit) {
+      const pulse = 0.85 + Math.sin(state.time * 6) * 0.15;
+      ctx.fillStyle = "rgba(0, 208, 255, 0.22)";
+      ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
+
+      // Expanding pulse ring
+      const ringPhase = (state.time * 1.1) % 1;
+      ctx.strokeStyle = `rgba(0, 216, 255, ${(1 - ringPhase) * 0.55})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * (0.9 + ringPhase * 0.7), 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(state.time * 1.6);
+      ctx.fillStyle = `rgba(0, 235, 255, ${0.88 * pulse})`;
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r, 0);
+      ctx.lineTo(0, r);
+      ctx.lineTo(-r, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r);
+      ctx.lineTo(cx + r, cy);
+      ctx.lineTo(cx, cy + r);
+      ctx.lineTo(cx - r, cy);
+      ctx.closePath();
+      ctx.stroke();
+    }
+    return;
+  }
+
+  if (tile === TILE_MIRROR_FWD || tile === TILE_MIRROR_BACK) {
+    // Machined Silver-Cobalt 45-degree Crystal Reflector Mount
+    ctx.fillStyle = "#0b1a36";
+    ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.4)";
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(px + 3, py + 3, ts - 6, ts - 6);
+
+    const pad = ts * 0.2;
+    ctx.save();
+    ctx.strokeStyle = "#9ae6ff";
+    ctx.shadowColor = "#00d0ff";
+    ctx.shadowBlur = 12;
+    ctx.lineWidth = Math.max(4, ts * 0.13);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    if (tile === TILE_MIRROR_FWD) {
+      ctx.moveTo(px + pad, py + ts - pad);
+      ctx.lineTo(px + ts - pad, py + pad);
+    } else {
+      ctx.moveTo(px + pad, py + pad);
+      ctx.lineTo(px + ts - pad, py + ts - pad);
+    }
+    ctx.stroke();
+
+    // Crisp silver crystal ridge highlight
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = Math.max(1.4, ts * 0.04);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (tile === TILE_RECEPTOR) {
+    const cx = px + ts * 0.5;
+    const cy = py + ts * 0.5;
+    const on = state.receptorPowered && !state.laserDisrupted;
+
+    ctx.fillStyle = "#0c1d3d";
+    ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
+
+    ctx.save();
+    ctx.strokeStyle = on ? "#10e8a4" : "#ffb020";
+    ctx.fillStyle = on ? "rgba(16, 232, 164, 0.28)" : "rgba(255, 176, 32, 0.16)";
+    ctx.shadowColor = on ? "#10e8a4" : "#ffb020";
+    ctx.shadowBlur = on ? 16 : 6;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ts * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = on ? "#ccffef" : "#ffd37a";
+    ctx.font = `900 ${Math.max(10, Math.floor(ts * 0.32))}px ${getMonoFont()}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("R", cx, cy);
+    ctx.restore();
+    return;
+  }
+
+  if (tile === TILE_EXIT) {
+    const cx = px + ts * 0.5;
+    const cy = py + ts * 0.5;
+    const open = !state.level.requiresReceptor || state.receptorPowered;
+
+    ctx.save();
+    if (open) {
+      const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, ts * 0.48);
+      glow.addColorStop(0, "rgba(16, 232, 164, 0.72)");
+      glow.addColorStop(0.6, "rgba(0, 208, 255, 0.32)");
+      glow.addColorStop(1, "rgba(0, 208, 255, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(px, py, ts, ts);
+
+      ctx.strokeStyle = "#10e8a4";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, ts * 0.37, state.time * 2.2, state.time * 2.2 + Math.PI * 1.55);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#9ae6ff";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, ts * 0.27, -state.time * 2.8, -state.time * 2.8 + Math.PI * 1.3);
+      ctx.stroke();
+
+      ctx.fillStyle = "#e6fff7";
+      ctx.font = `900 ${Math.max(8, Math.floor(ts * 0.21))}px ${getMonoFont()}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("EXIT", cx, cy);
+    } else {
+      ctx.fillStyle = "rgba(255, 176, 32, 0.15)";
+      ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
+      ctx.strokeStyle = "#ffb020";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px + 3, py + 3, ts - 6, ts - 6);
+
+      ctx.fillStyle = "#ffd37a";
+      ctx.font = `800 ${Math.max(8, Math.floor(ts * 0.2))}px ${getMonoFont()}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("LOCK", cx, cy);
+    }
+    ctx.restore();
+  }
+}
+
+function drawCrystalShard(ctx, baseX, baseY, width, height, tilt, darkCol, lightCol) {
+  ctx.save();
+  ctx.translate(baseX, baseY);
+  ctx.rotate(tilt);
+
+  ctx.fillStyle = darkCol;
+  ctx.beginPath();
+  ctx.moveTo(0, -height);
+  ctx.lineTo(width * 0.5, -height * 0.25);
+  ctx.lineTo(width * 0.35, 0);
+  ctx.lineTo(-width * 0.35, 0);
+  ctx.lineTo(-width * 0.5, -height * 0.25);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = lightCol;
+  ctx.beginPath();
+  ctx.moveTo(0, -height);
+  ctx.lineTo(0, 0);
+  ctx.lineTo(-width * 0.35, 0);
+  ctx.lineTo(-width * 0.5, -height * 0.25);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bright silver specular facet edge
+  ctx.strokeStyle = "rgba(248, 250, 252, 0.65)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, -height);
+  ctx.lineTo(0, -height * 0.15);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function renderReceptorTether(ctx, ts) {
+  const r = state.receptorPos;
+  const e = state.exitPos;
+  const on = state.receptorPowered && !state.laserDisrupted;
+
+  ctx.save();
+  ctx.setLineDash([ts * 0.14, ts * 0.14]);
+  ctx.lineDashOffset = -state.time * 28;
+  ctx.strokeStyle = on ? "rgba(16, 232, 164, 0.7)" : "rgba(255, 176, 32, 0.38)";
+  ctx.lineWidth = Math.max(1.5, ts * 0.05);
+  ctx.beginPath();
+  ctx.moveTo((r.x + 0.5) * ts, (r.y + 0.5) * ts);
+  ctx.lineTo((e.x + 0.5) * ts, (e.y + 0.5) * ts);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function renderBeams(ctx, ts) {
+  if (state.beamSegments.length === 0) return;
+
+  const disrupted = state.laserDisrupted;
+  const flicker = 0.88 + Math.sin(state.time * 22) * 0.12;
+
+  ctx.save();
+  ctx.lineCap = "round";
+  if (!disrupted) {
+    ctx.globalCompositeOperation = "lighter";
+  }
+
+  state.beamSegments.forEach((seg) => {
+    const x1 = seg.x1 * ts;
+    const y1 = seg.y1 * ts;
+    const x2 = seg.x2 * ts;
+    const y2 = seg.y2 * ts;
+
+    if (disrupted) {
+      ctx.setLineDash([ts * 0.18, ts * 0.18]);
+      ctx.lineDashOffset = -state.time * 75;
+      ctx.strokeStyle = "rgba(255, 176, 32, 0.72)";
+      ctx.lineWidth = Math.max(2, ts * 0.08);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      return;
+    }
+
+    // 1. Wide Cobalt Atmospheric Bloom
+    ctx.shadowColor = "#00c8ff";
+    ctx.shadowBlur = 16;
+    ctx.strokeStyle = `rgba(29, 122, 252, ${0.42 * flicker})`;
+    ctx.lineWidth = Math.max(7, ts * 0.28);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    // 2. Electric Cobalt-Cyan Plasma Sheath
+    ctx.shadowBlur = 8;
+    ctx.strokeStyle = "rgba(0, 212, 255, 0.75)";
+    ctx.lineWidth = Math.max(3.2, ts * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    // 3. Razor-Sharp Silver-White Laser Core
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "#f0fbff";
+    ctx.lineWidth = Math.max(1.5, ts * 0.048);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    // 4. Traveling High-Energy Photons along beam vector
+    const segLen = Math.hypot(x2 - x1, y2 - y1);
+    if (segLen > 1) {
+      const spacing = ts * 1.25;
+      const offset = (state.time * ts * 4.4) % spacing;
+      const ux = (x2 - x1) / segLen;
+      const uy = (y2 - y1) / segLen;
+      ctx.fillStyle = "#ffffff";
+      for (let d = offset; d < segLen; d += spacing) {
+        ctx.beginPath();
+        ctx.arc(x1 + ux * d, y1 + uy * d, Math.max(2, ts * 0.055), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  });
+
+  // Crystal & Reflector Impact Refraction Flares
+  if (!disrupted) {
+    state.beamReflections.forEach((pt) => {
+      const rx = pt.x * ts;
+      const ry = pt.y * ts;
+      const radius = pt.kind === "mirror" || pt.kind === "crystal" ? ts * 0.22 : ts * 0.14;
+      const grad = ctx.createRadialGradient(rx, ry, 1, rx, ry, radius * 2);
+      grad.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+      grad.addColorStop(0.45, "rgba(0, 216, 255, 0.65)");
+      grad.addColorStop(1, "rgba(0, 216, 255, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(rx, ry, radius * 2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  ctx.restore();
+}
+
+function renderPeriscopeNode(ctx, node, ts) {
+  const cx = (node.x + 0.5) * ts;
+  const cy = (node.y + 0.5) * ts;
+  const hovered = state.hoverNodeId === node.id;
+  const shifted = state.lastShiftedIds.includes(node.id);
+  const r = ts * 0.38;
+
+  ctx.save();
+
+  // Rotational motion blur trail when rotating
+  if (Math.abs(node.rotTrail) > 0.02) {
+    ctx.strokeStyle = `rgba(0, 216, 255, ${Math.min(0.85, Math.abs(node.rotTrail) * 0.85)})`;
+    ctx.lineWidth = Math.max(2.5, ts * 0.08);
+    ctx.beginPath();
+    const baseAng = node.visualAngle - Math.PI / 2;
+    const sweep = -node.rotTrail * 0.9;
+    ctx.arc(cx, cy, r * 1.18, Math.min(baseAng, baseAng + sweep), Math.max(baseAng, baseAng + sweep));
+    ctx.stroke();
+  }
+
+  // Hover, shift, or pulse aura
+  if (hovered || node.pulse > 0 || shifted) {
+    ctx.strokeStyle = shifted ? "rgba(181, 92, 255, 0.95)" : "rgba(0, 216, 255, 0.88)";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + ts * (0.08 + node.pulse * 0.08), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Animated rotating silver cooling/focus collar ring
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(state.time * (node.linked ? 1.2 : 0.3));
+  ctx.strokeStyle = node.linked ? "rgba(148, 163, 184, 0.65)" : "rgba(100, 116, 139, 0.35)";
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([r * 0.35, r * 0.25]);
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 1.06, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Machined Dark-Navy & Silver-Bezel Base Housing
+  const baseGrad = ctx.createRadialGradient(cx - r * 0.2, cy - r * 0.2, 2, cx, cy, r);
+  baseGrad.addColorStop(0, "#1c335c");
+  baseGrad.addColorStop(1, "#09152b");
+  ctx.fillStyle = baseGrad;
+  ctx.strokeStyle = node.linked ? "#00d8ff" : "#94a3b8";
+  ctx.lineWidth = 2.3;
+  ctx.shadowColor = node.linked ? "#00d8ff" : "transparent";
+  ctx.shadowBlur = node.linked ? 14 : 0;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Rotating Silver-Cobalt Prism Stalk Barrel
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(node.visualAngle);
+
+  ctx.fillStyle = node.linked ? "#38bdf8" : "#94a3b8";
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, -r * 0.96);
+  ctx.lineTo(r * 0.33, -r * 0.22);
+  ctx.lineTo(r * 0.24, r * 0.28);
+  ctx.lineTo(-r * 0.24, r * 0.28);
+  ctx.lineTo(-r * 0.33, -r * 0.22);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Optical Focusing Lens Tip
+  ctx.fillStyle = node.linked ? "#e6fbff" : "#cbd5e1";
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.78, r * 0.16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Central Machined ID Cap (P1..P4)
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#040e22";
+  ctx.strokeStyle = node.linked ? "rgba(0, 216, 255, 0.85)" : "rgba(148, 163, 184, 0.55)";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.44, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = node.emitter ? "#67f7ff" : node.linked ? "#ffffff" : "#cbd5e1";
+  ctx.font = `900 ${Math.max(8, Math.floor(ts * 0.23))}px ${getMonoFont()}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(node.id, cx, cy + 0.5);
+
+  ctx.restore();
+}
+
+function renderSentry(ctx, sentry, ts) {
+  const bob = Math.sin(sentry.scanPulse * 1.1) * ts * 0.03;
+  const cx = (sentry.x + 0.5) * ts;
+  const cy = (sentry.y + 0.5) * ts + bob;
+  const r = ts * 0.32;
+
+  ctx.save();
+
+  // Subtle motion hover trail behind moving robot sentry
+  sentry.trail.forEach((pt, idx) => {
+    const frac = (idx + 1) / Math.max(1, sentry.trail.length);
+    ctx.fillStyle = `rgba(255, 59, 92, ${pt.alpha * 0.22})`;
+    ctx.beginPath();
+    ctx.arc((pt.x + 0.5) * ts, (pt.y + 0.5) * ts, r * 0.5 * frac, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Crimson danger pulse aura
+  const aura = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 2);
+  aura.addColorStop(0, "rgba(255, 59, 92, 0.45)");
+  aura.addColorStop(1, "rgba(255, 59, 92, 0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Volumetric Directional Scanner Wedge
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(sentry.angle);
+  const scanGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, r * 2.2);
+  scanGrad.addColorStop(0, "rgba(255, 59, 92, 0.34)");
+  scanGrad.addColorStop(1, "rgba(255, 59, 92, 0)");
+  ctx.fillStyle = scanGrad;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, r * 2.2, -0.46, 0.46);
+  ctx.closePath();
+  ctx.fill();
+
+  // Articulated silver-gunmetal robot stabilizer fins
+  ctx.fillStyle = "#64748b";
+  ctx.fillRect(-r * 0.85, -r * 0.82, r * 0.6, r * 0.26);
+  ctx.fillRect(-r * 0.85, r * 0.56, r * 0.6, r * 0.26);
+  ctx.restore();
+
+  // Rotating outer drone rotor ring
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(state.time * 4.8);
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.lineWidth = 1.8;
+  ctx.setLineDash([r * 0.52, r * 0.35]);
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Armored chassis
+  const hullGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+  hullGrad.addColorStop(0, "#475569");
+  hullGrad.addColorStop(1, "#1e1b2e");
+  ctx.fillStyle = hullGrad;
+  ctx.strokeStyle = "#ff5c7a";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.68, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Glowing crimson optic sensor eye oriented toward direction of motion
+  const eyePulse = 0.82 + Math.sin(sentry.scanPulse) * 0.18;
+  const ex = cx + Math.cos(sentry.angle) * r * 0.25;
+  const ey = cy + Math.sin(sentry.angle) * r * 0.25;
+  ctx.fillStyle = `rgba(255, 65, 95, ${eyePulse})`;
+  ctx.beginPath();
+  ctx.arc(ex, ey, r * 0.25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#ffe4e9";
+  ctx.beginPath();
+  ctx.arc(ex, ey, r * 0.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function renderPlayer(ctx, ts) {
+  const cx = (state.player.renderX + 0.5) * ts;
+  const cy = (state.player.renderY + 0.5) * ts;
+  const r = ts * 0.33;
+
+  ctx.save();
+
+  const aura = ctx.createRadialGradient(cx, cy, 2, cx, cy, r * 2.1);
+  aura.addColorStop(0, "rgba(0, 212, 255, 0.48)");
+  aura.addColorStop(1, "rgba(0, 140, 255, 0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 2.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (state.player.stepGlow > 0) {
+    ctx.strokeStyle = `rgba(103, 232, 249, ${state.player.stepGlow * 0.75})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * (1.25 + (1 - state.player.stepGlow) * 0.65), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Silver-cobalt exo-suit armored helmet
+  const suitGrad = ctx.createRadialGradient(cx - r * 0.25, cy - r * 0.25, 2, cx, cy, r);
+  suitGrad.addColorStop(0, "#94a3b8");
+  suitGrad.addColorStop(0.55, "#154b8f");
+  suitGrad.addColorStop(1, "#071d3f");
+  ctx.fillStyle = suitGrad;
+  ctx.strokeStyle = "#7dd3fc";
+  ctx.lineWidth = 2.4;
+  ctx.shadowColor = "#00d0ff";
+  ctx.shadowBlur = 12;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Facing Cobalt Visor
+  const angle = state.player.facing * (Math.PI / 2) - Math.PI / 2;
+  const vx = cx + Math.cos(angle) * r * 0.42;
+  const vy = cy + Math.sin(angle) * r * 0.42;
+  ctx.fillStyle = "#e0fbff";
+  ctx.beginPath();
+  ctx.arc(vx, vy, r * 0.27, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function renderFX(ctx, ts) {
+  state.fxParticles.forEach((p) => {
+    const alpha = Math.max(0, p.life / p.maxLife);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x * ts, p.y * ts, p.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  state.floatingTexts.forEach((ft) => {
+    const alpha = Math.max(0, ft.life / ft.maxLife);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = ft.color;
+    ctx.strokeStyle = "#020816";
+    ctx.lineWidth = 3;
+    ctx.font = `900 ${Math.max(11, Math.floor(ts * 0.28))}px ${getMonoFont()}`;
+    ctx.textAlign = "center";
+    ctx.strokeText(ft.text, ft.x * ts, ft.y * ts);
+    ctx.fillText(ft.text, ft.x * ts, ft.y * ts);
+    ctx.restore();
+  });
+}
+
+function getMonoFont() {
+  return '"Cascadia Code", "Consolas", ui-monospace, monospace';
+}
+
+// ----------------------------------------------------------------------------
+// BOOTSTRAP
+// ----------------------------------------------------------------------------
+document.addEventListener("DOMContentLoaded", initGame);

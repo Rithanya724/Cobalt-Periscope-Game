@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>G0865: COBALT PERISCOPE</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+  <div id="app" class="app-shell">
+    <!-- Live Animated Subterranean Menu Backdrop -->
+    <canvas id="menuBgCanvas" class="menu-bg-canvas" aria-hidden="true"></canvas>
+    <div class="bg-ambient" aria-hidden="true"></div>
+    <div class="scanline-overlay" aria-hidden="true"></div>
+
+    <!-- Smooth Level Transition Curtain (non-blocking visual sweep) -->
+    <div id="level-transition" class="level-transition hidden" aria-hidden="true">
+      <div class="transition-panel">
+        <div class="transition-tag">SUBTERRANEAN ELEVATOR // SECTOR SYNC</div>
+        <div id="transition-title" class="transition-title">LEVEL 1: BEGINNER MINE</div>
+        <div id="transition-sub" class="transition-sub">CALIBRATING COBALT PERISCOPE OPTICS...</div>
+        <div class="transition-bar-track">
+          <div id="transition-bar-fill" class="transition-bar-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TITLE SCREEN ==================== -->
+    <section id="screen-title" class="screen active" aria-label="Title Screen">
+      <div class="title-card panel tech-frame">
+        <span class="corner tl" aria-hidden="true"></span>
+        <span class="corner tr" aria-hidden="true"></span>
+        <span class="corner bl" aria-hidden="true"></span>
+        <span class="corner br" aria-hidden="true"></span>
+
+        <div class="sector-badge">
+          <span class="badge-pulse"></span>
+          SECTOR G0865 // DEEP SUBTERRANEAN OPS
+        </div>
+
+        <div class="title-emblem" aria-hidden="true">
+          <svg viewBox="0 0 96 48" class="emblem-svg">
+            <defs>
+              <linearGradient id="cobaltGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#94a3b8" />
+                <stop offset="50%" stop-color="#00d8ff" />
+                <stop offset="100%" stop-color="#2563eb" />
+              </linearGradient>
+            </defs>
+            <circle cx="24" cy="24" r="14" fill="none" stroke="url(#cobaltGrad)" stroke-width="2" />
+            <circle cx="24" cy="24" r="6" fill="#00d8ff" opacity="0.85" />
+            <line x1="38" y1="24" x2="78" y2="24" stroke="#00d8ff" stroke-width="2.5" stroke-linecap="round" />
+            <polygon points="78,12 88,24 78,36 72,24" fill="none" stroke="#cbd5e1" stroke-width="2" />
+            <polygon points="78,16 84,24 78,32 74,24" fill="#38bdf8" opacity="0.65" />
+          </svg>
+        </div>
+
+        <h1 class="game-title">
+          <span class="title-code">G0865:</span>
+          <span class="title-main">COBALT PERISCOPE</span>
+        </h1>
+        <p class="title-subtitle">
+          Align cobalt-alloy prism stalks, stabilize volatile underground corridors, sync exact-match beams, and evade
+          autonomous mine sentries.
+        </p>
+
+        <div class="title-preview-strip" aria-hidden="true">
+          <div class="preview-chip"><span class="dot cyan"></span> PERISCOPE OPTICS</div>
+          <div class="preview-chip"><span class="dot silver"></span> CRYSTAL REFLECTIONS</div>
+          <div class="preview-chip"><span class="dot blue"></span> EXACT-MATCH REFUNDS</div>
+          <div class="preview-chip"><span class="dot purple"></span> MAGNETIC TREMORS</div>
+        </div>
+
+        <div class="title-actions">
+          <button id="btn-start-game" class="btn btn-primary btn-lg btn-glow" type="button">
+            <span class="btn-icon">▶</span> START MISSION
+          </button>
+          <button id="btn-level-select" class="btn btn-secondary btn-glow" type="button">
+            SELECT LEVEL
+          </button>
+          <div class="title-sub-actions">
+            <button id="btn-instructions" class="btn btn-ghost" type="button">INSTRUCTIONS</button>
+            <button id="btn-settings" class="btn btn-ghost" type="button">SETTINGS</button>
+            <button id="btn-title-sound" class="btn btn-ghost" type="button" aria-pressed="true">
+              SOUND: ON
+            </button>
+          </div>
+        </div>
+
+        <div id="title-progress-note" class="progress-note">
+          Progress saved locally &bull; Level 1 ready
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== LEVEL SELECT SCREEN ==================== -->
+    <section id="screen-levels" class="screen" aria-label="Level Selection">
+      <div class="levels-container panel tech-frame">
+        <span class="corner tl" aria-hidden="true"></span>
+        <span class="corner tr" aria-hidden="true"></span>
+        <span class="corner bl" aria-hidden="true"></span>
+        <span class="corner br" aria-hidden="true"></span>
+
+        <header class="screen-header">
+          <div>
+            <div class="sector-badge"><span class="badge-pulse"></span>MINE DESCENT DIRECTORY</div>
+            <h2>SELECT SECTOR LEVEL</h2>
+          </div>
+          <button id="btn-levels-back" class="btn btn-ghost" type="button">← BACK TO MENU</button>
+        </header>
+
+        <div id="level-cards-grid" class="level-cards-grid">
+          <!-- Populated dynamically by script.js -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== INSTRUCTIONS SCREEN ==================== -->
+    <section id="screen-instructions" class="screen" aria-label="Instructions">
+      <div class="instructions-container panel tech-frame">
+        <span class="corner tl" aria-hidden="true"></span>
+        <span class="corner tr" aria-hidden="true"></span>
+        <span class="corner bl" aria-hidden="true"></span>
+        <span class="corner br" aria-hidden="true"></span>
+
+        <header class="screen-header">
+          <div>
+            <div class="sector-badge"><span class="badge-pulse"></span>FIELD MANUAL // G0865</div>
+            <h2>HOW TO PLAY</h2>
+          </div>
+          <button id="btn-instructions-back" class="btn btn-ghost" type="button">← BACK</button>
+        </header>
+
+        <div class="instructions-grid">
+          <article class="info-box">
+            <h3>1. Periscope Prism Alignment</h3>
+            <p>
+              Click or tap any <strong>Periscope Node (P1–P4)</strong> on the grid (or use quick prism buttons) to
+              smoothly rotate its cobalt prism stalk 90&deg;. Primary node <strong>P1</strong> emits a cobalt laser;
+              linked relay nodes redirect it onward.
+            </p>
+          </article>
+
+          <article class="info-box">
+            <h3>2. Safe vs Dangerous Corridors</h3>
+            <p>
+              <strong>Volatile Hazard Corridors</strong> pulse <span class="text-danger">red</span> and are lethal to
+              enter. Steer a cobalt laser beam across them to stabilize the floor into a glowing <span
+                class="text-safe">cobalt-blue safe corridor</span> before entering.
+            </p>
+          </article>
+
+          <article class="info-box">
+            <h3>3. Exact-Match Move Refunds</h3>
+            <p>
+              Every step deducts <strong>1 Move</strong> from your Move Budget. Stepping onto an <strong>Exact-Match
+                Sync Pad (&loz;)</strong> while illuminated by a non-disrupted laser beam immediately <strong>refunds +1
+                Move</strong> (once per pad).
+            </p>
+          </article>
+
+          <article class="info-box">
+            <h3>4. Sentries, Tremors &amp; Disruptions</h3>
+            <p>
+              Evade moving robot sentries. In <strong>Level 2 &amp; Level 3</strong>, <strong>Magnetic Ore
+                Tremors</strong> knock prisms off-axis—re-align them to restore corridors. In <strong>Level 3</strong>,
+              periodic <strong>Core Surges</strong> briefly disrupt beams and unlock the Exit only when <strong>Receptor
+                [R]</strong> is powered.
+            </p>
+          </article>
+        </div>
+
+        <div class="controls-legend">
+          <div class="legend-item">
+            <strong>Desktop:</strong> Arrow Keys / WASD to move &bull; Click Periscope Node (Right-click for CCW) or
+            press 1–4 to rotate &bull; R to restart &bull; P / Esc to pause
+          </div>
+          <div class="legend-item">
+            <strong>Mobile / Touch:</strong> On-screen Directional Pad to move &bull; Tap any Periscope Node or Prism
+            Button to rotate
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== GAMEPLAY SCREEN ==================== -->
+    <section id="screen-game" class="screen game-layout" aria-label="Gameplay">
+      <!-- Modern Futuristic Telemetry HUD -->
+      <header class="game-hud tech-frame" aria-label="Game Heads Up Display">
+        <div class="hud-group hud-level">
+          <span class="hud-label">CURRENT LEVEL</span>
+          <span id="hud-level-name" class="hud-value accent">LVL 1: BEGINNER MINE</span>
+          <div class="hud-progress-track" aria-hidden="true">
+            <div id="hud-sector-bar" class="hud-progress-fill" style="width: 33%;"></div>
+          </div>
+        </div>
+
+        <div class="hud-group">
+          <span class="hud-label">PLAYER POS</span>
+          <span id="hud-player-pos" class="hud-value mono">(1, 4)</span>
+        </div>
+
+        <div class="hud-group" id="hud-moves-box">
+          <span class="hud-label">MOVE BUDGET</span>
+          <span id="hud-moves" class="hud-value mono">24 / 24</span>
+          <div class="hud-progress-track" aria-hidden="true">
+            <div id="hud-moves-bar" class="hud-progress-fill cobalt" style="width: 100%;"></div>
+          </div>
+        </div>
+
+        <div class="hud-group">
+          <span class="hud-label">PERISCOPE NODES</span>
+          <span id="hud-nodes" class="hud-value">2 NODES (1 LINKED)</span>
+          <div class="hud-progress-track" aria-hidden="true">
+            <div id="hud-nodes-bar" class="hud-progress-fill silver" style="width: 50%;"></div>
+          </div>
+        </div>
+
+        <div class="hud-group hud-prisms">
+          <span class="hud-label">PRISM DIRECTION</span>
+          <div id="hud-prism-dirs" class="hud-prism-chips"></div>
+        </div>
+
+        <div class="hud-group" id="hud-tremor-box">
+          <span class="hud-label">MAGNETIC STATUS</span>
+          <span id="hud-tremor" class="hud-value status-ok">INACTIVE</span>
+          <div class="hud-progress-track" aria-hidden="true">
+            <div id="hud-tremor-bar" class="hud-progress-fill tremor" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div class="hud-actions">
+          <button id="btn-hud-pause" class="btn btn-hud" type="button" title="Pause Game">PAUSE</button>
+          <button id="btn-hud-restart" class="btn btn-hud" type="button" title="Restart Level">RESTART</button>
+          <button id="btn-hud-sound" class="btn btn-hud" type="button" title="Toggle Sound">SFX: ON</button>
+        </div>
+      </header>
+
+      <!-- Level 1 Tutorial Strip -->
+      <div id="tutorial-banner" class="tutorial-banner hidden" role="status">
+        <div class="tutorial-content">
+          <span class="tutorial-tag">TUTORIAL</span>
+          <span id="tutorial-text">
+            1) Click <strong>P1</strong> and <strong>P2</strong> on the map to steer the cobalt laser across the red
+            corridors.
+            2) Step on beam-lit <strong>&loz;</strong> pads for <strong>+1 Move Refunds</strong>.
+            3) Dodge slow sentries with <strong>WASD / Arrows</strong> and reach <strong>EXIT</strong>.
+          </span>
+        </div>
+        <button id="btn-tutorial-dismiss" class="btn-mini" type="button" aria-label="Dismiss tutorial">GOT IT</button>
+      </div>
+
+      <!-- Canvas Stage -->
+      <main class="canvas-stage" id="canvas-stage">
+        <canvas id="gameCanvas" aria-label="Cobalt Periscope Game Board"></canvas>
+        <div id="canvas-toast" class="canvas-toast hidden" role="status" aria-live="polite"></div>
+      </main>
+
+      <!-- Responsive Touch / Quick Controls Deck -->
+      <footer id="touch-controls" class="touch-controls" aria-label="Mobile and Touch Controls">
+        <div class="dpad" role="group" aria-label="Directional Movement Controls">
+          <button id="dpad-up" class="dpad-btn dpad-up" type="button" aria-label="Move Up">▲</button>
+          <button id="dpad-left" class="dpad-btn dpad-left" type="button" aria-label="Move Left">◀</button>
+          <div class="dpad-center" aria-hidden="true">MOVE</div>
+          <button id="dpad-right" class="dpad-btn dpad-right" type="button" aria-label="Move Right">▶</button>
+          <button id="dpad-down" class="dpad-btn dpad-down" type="button" aria-label="Move Down">▼</button>
+        </div>
+
+        <div class="prism-touch-panel">
+          <span class="prism-touch-label">TAP TO ROTATE PRISM STALK</span>
+          <div id="prism-touch-buttons" class="prism-touch-buttons">
+            <!-- Populated per level -->
+          </div>
+        </div>
+      </footer>
+    </section>
+
+    <!-- ==================== OVERLAYS / MODALS ==================== -->
+
+    <!-- Settings Modal -->
+    <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true"
+      aria-labelledby="settings-title">
+      <div class="modal-card panel tech-frame">
+        <span class="corner tl" aria-hidden="true"></span>
+        <span class="corner tr" aria-hidden="true"></span>
+        <span class="corner bl" aria-hidden="true"></span>
+        <span class="corner br" aria-hidden="true"></span>
+
+        <div class="sector-badge"><span class="badge-pulse"></span>CALIBRATION</div>
+        <h2 id="settings-title">SYSTEM SETTINGS</h2>
+        <div class="settings-list">
+          <div class="setting-row">
+            <div>
+              <strong>Audio &amp; Synthesized SFX</strong>
+              <p>Enable Web Audio laser, prism, and tremor effects</p>
+            </div>
+            <button id="btn-setting-sound" class="btn btn-secondary" type="button">ON</button>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <strong>Tremor Visual Shake</strong>
+              <p>Camera rumble during magnetic ore tremors</p>
+            </div>
+            <button id="btn-setting-shake" class="btn btn-secondary" type="button">ON</button>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <strong>On-Screen Controls</strong>
+              <p>Show D-Pad and Prism quick buttons below board</p>
+            </div>
+            <button id="btn-setting-controls" class="btn btn-secondary" type="button">AUTO</button>
+          </div>
+
+          <div class="setting-row danger-row">
+            <div>
+              <strong>Reset Saved Progress</strong>
+              <p>Lock Levels 2 &amp; 3 and clear best move records</p>
+            </div>
+            <button id="btn-setting-reset" class="btn btn-danger" type="button">RESET</button>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-settings-close" class="btn btn-primary btn-glow" type="button">DONE</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Modal -->
+    <div id="modal-pause" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <div class="modal-card panel tech-frame">
+        <span class="corner tl" aria-hidden="true"></span>
+        <span class="corner tr" aria-hidden="true"></span>
+        <span class="corner bl" aria-hidden="true"></span>
+        <span class="corner br" aria-hidden="true"></span>
+
+        <div class="sector-badge"><span class="badge-pulse"></span>SIMULATION SUSPENDED</div>
+        <h2 id="pause-title">MISSION PAUSED</h2>
+        <p class="modal-desc">Sentries and magnetic ore tremor timers are held.</p>
+        <div class="modal-actions stack">
+          <button id="btn-pause-resume" class="btn btn-primary btn-glow" type="button">RESUME MISSION</button>
+          <button id="btn-pause-restart" class="btn btn-secondary" type="button">RESTART LEVEL</button>
+          <button id="btn-pause-instructions" class="btn btn-ghost" type="button">HOW TO PLAY</button>
+          <button id="btn-pause-menu" class="btn btn-ghost" type="button">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Complete Modal -->
+    <div id="modal-complete" class="modal-backdrop hidden" role="dialog" aria-modal="true"
+      aria-labelledby="complete-title">
+      <div class="modal-card panel tech-frame success-border">
+        <span class="corner tl" aria-hidden="true"></span>
+        <span class="corner tr" aria-hidden="true"></span>
+        <span class="corner bl" aria-hidden="true"></span>
+        <span class="corner br" aria-hidden="true"></span>
+
+        <div class="modal-holo-icon success" aria-hidden="true">◈</div>
+        <div class="sector-badge"><span class="badge-pulse"></span>SECTOR CLEARED</div>
+        <h2 id="complete-title">LEVEL COMPLETED</h2>
+        <p id="complete-subtitle" class="modal-desc">Safe passage through the cobalt sector verified.</p>
+        <div id="complete-stats" class="stats-grid"></div>
+        <div class="modal-actions">
+          <button id="btn-complete-next" class="btn btn-primary btn-glow" type="button">NEXT LEVEL ▶</button>
+          <button id="btn-complete-restart" class="btn btn-secondary" type="button">RESTART LEVEL</button>
+          <button id="btn-complete-menu" class="btn btn-ghost" type="button">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="modal-gameover" class="modal-backdrop hidden" role="dialog" aria-modal="true"
+      aria-labelledby="gameover-title">
+      <div class="modal-card panel tech-frame danger-border">
+        <span class="corner tl" aria-hidden="true"></span>
+        <span class="corner tr" aria-hidden="true"></span>
+        <span class="corner bl" aria-hidden="true"></span>
+        <span class="corner br" aria-hidden="true"></span>
+
+        <div class="modal-holo-icon danger" aria-hidden="true">⚠</div>
+        <div class="sector-badge danger-badge">SIGNAL LOST</div>
+        <h2 id="gameover-title">MISSION FAILED</h2>
+        <p id="gameover-reason" class="modal-desc">Operator incapacitated inside the cobalt mine.</p>
+        <div id="gameover-stats" class="stats-grid"></div>
+        <div class="modal-actions">
+          <button id="btn-gameover-restart" class="btn btn-primary btn-glow" type="button">RESTART LEVEL</button>
+          <button id="btn-gameover-menu" class="btn btn-ghost" type="button">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Final Victory Modal -->
+    <div id="modal-victory" class="modal-backdrop hidden" role="dialog" aria-modal="true"
+      aria-labelledby="victory-title">
+      <div class="modal-card panel tech-frame victory-border">
+        <span class="corner tl" aria-hidden="true"></span>
+        <span class="corner tr" aria-hidden="true"></span>
+        <span class="corner bl" aria-hidden="true"></span>
+        <span class="corner br" aria-hidden="true"></span>
+
+        <div class="modal-holo-icon victory" aria-hidden="true">✦</div>
+        <div class="sector-badge"><span class="badge-pulse"></span>ALL SECTORS CONQUERED</div>
+        <h2 id="victory-title">COBALT CORE MASTERED!</h2>
+        <p class="modal-desc">
+          You navigated every periscope network, survived magnetic ore tremors, outsmarted core disruptions, and escaped
+          Sector G0865 alive.
+        </p>
+        <div id="victory-stats" class="stats-grid"></div>
+        <div class="modal-actions">
+          <button id="btn-victory-replay" class="btn btn-primary btn-glow" type="button">REPLAY FROM LEVEL 1</button>
+          <button id="btn-victory-levels" class="btn btn-secondary" type="button">LEVEL SELECT</button>
+          <button id="btn-victory-menu" class="btn btn-ghost" type="button">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+
+</html>
